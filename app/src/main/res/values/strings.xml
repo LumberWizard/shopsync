@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">ShopSync</string>
 
-    <string name="unavailable_title">Can\'t connect</string>
+    <string name="unavailable_title">Can’t connect</string>
     <string name="unavailable_body">ShopSync needs an internet connection the first time it starts.</string>
     <string name="action_retry">Try again</string>
 
@@ -10,7 +10,7 @@
     <string name="onboarding_name_label">Your name</string>
     <string name="onboarding_name_hint">Shown to the others in your household.</string>
     <string name="onboarding_choose_title">Set up your household</string>
-    <string name="onboarding_join_body">Scan the invite QR code on another member\'s phone, or type the code.</string>
+    <string name="onboarding_join_body">Scan the invite QR code on another member’s phone, or type the code.</string>
     <string name="household_name_label">Household name</string>
     <string name="invite_code_label">Invite or recovery code</string>
     <string name="removed_from_household">You were removed from the household.</string>
@@ -23,12 +23,12 @@
     <string name="action_back">Back</string>
     <string name="working">Working…</string>
 
-    <string name="error_offline">Couldn\'t reach the server. Check your connection and try again.</string>
-    <string name="error_invalid_code">That doesn\'t look like a ShopSync code.</string>
+    <string name="error_offline">Couldn’t reach the server. Check your connection and try again.</string>
+    <string name="error_invalid_code">That doesn’t look like a ShopSync code.</string>
     <string name="error_code_not_found">No invite has this code. Ask for a new one.</string>
     <string name="error_code_expired">This invite has expired. Ask for a new one.</string>
     <string name="error_join_refused">The invite was refused. Ask for a new one.</string>
-    <string name="error_scanner_unavailable">The QR scanner isn\'t available on this phone. Type the code instead.</string>
+    <string name="error_scanner_unavailable">The QR scanner isn’t available on this phone. Type the code instead.</string>
     <string name="error_generic">Something went wrong. Try again.</string>
 
     <string name="home_lists_coming">Store lists arrive in the next update.</string>
@@ -38,7 +38,7 @@
     <string name="member_me">%1$s (me)</string>
     <string name="action_remove_member">Remove %1$s</string>
     <string name="remove_member_title">Remove %1$s?</string>
-    <string name="remove_member_body">They\'ll lose access to the household\'s lists. They can rejoin with a new invite.</string>
+    <string name="remove_member_body">They’ll lose access to the household’s lists. They can rejoin with a new invite.</string>
     <string name="action_remove">Remove</string>
     <string name="action_cancel">Cancel</string>
     <string name="invite_title">Invite someone</string>
@@ -48,12 +48,12 @@
     <string name="action_create_invite">Create invite</string>
     <string name="action_share">Share</string>
     <string name="recovery_title">Recovery code</string>
-    <string name="recovery_body">Keep this somewhere safe. If you reinstall the app or change phones, join with this code. It doesn\'t expire.</string>
+    <string name="recovery_body">Keep this somewhere safe. If you reinstall the app or change phones, join with this code. It doesn’t expire.</string>
     <string name="action_regenerate">Replace code</string>
     <string name="regenerate_title">Replace the recovery code?</string>
     <string name="regenerate_body">The old code will stop working.</string>
     <string name="action_leave">Leave household</string>
     <string name="leave_title">Leave the household?</string>
-    <string name="leave_body">You\'ll need a new invite to come back.</string>
+    <string name="leave_body">You’ll need a new invite to come back.</string>
     <string name="action_leave_confirm">Leave</string>
 </resources>

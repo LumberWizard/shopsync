@@ -165,8 +165,8 @@ class FirestoreHouseholdRepository
                 withServer { batch.commit().await() }
                 JoinResult.JOINED
             } catch (e: ServerException) {
-                val code = (e.cause as? FirebaseFirestoreException)?.code
-                if (code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+                val errorCode = (e.cause as? FirebaseFirestoreException)?.code
+                if (errorCode != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
                 // The server's clock disagreed about expiry, or the invite was revoked meanwhile.
                 JoinResult.REFUSED
             }
@@ -218,18 +218,18 @@ private const val CREATED_BY = "createdBy"
 private const val CREATED_AT = "createdAt"
 private const val RECOVERY_CODE = "recoveryCode"
 private const val EXPIRES_AT = "expiresAt"
-private val INVITE_LIFETIME = 24.hours
+internal val INVITE_LIFETIME = 24.hours
 
-private fun FirebaseFirestore.userDoc(uid: String) = collection(USERS).document(uid)
+internal fun FirebaseFirestore.userDoc(uid: String) = collection(USERS).document(uid)
 
-private fun FirebaseFirestore.householdDoc(id: String) = collection(HOUSEHOLDS).document(id)
+internal fun FirebaseFirestore.householdDoc(id: String) = collection(HOUSEHOLDS).document(id)
 
-private fun FirebaseFirestore.inviteDoc(code: String) = collection(INVITES).document(code)
+internal fun FirebaseFirestore.inviteDoc(code: String) = collection(INVITES).document(code)
 
-private fun removalFields(uid: String): Map<String, Any> =
+internal fun removalFields(uid: String): Map<String, Any> =
     mapOf(MEMBER_IDS to FieldValue.arrayRemove(uid), "$MEMBERS.$uid" to FieldValue.delete())
 
-private fun inviteFields(householdId: String, uid: String, expiresAt: Timestamp?): Map<String, Any?> =
+internal fun inviteFields(householdId: String, uid: String, expiresAt: Timestamp?): Map<String, Any?> =
     mapOf(
         HOUSEHOLD_ID to householdId,
         CREATED_BY to uid,
@@ -237,7 +237,7 @@ private fun inviteFields(householdId: String, uid: String, expiresAt: Timestamp?
         EXPIRES_AT to expiresAt,
     )
 
-private fun DocumentSnapshot.toHousehold(): Household? {
+internal fun DocumentSnapshot.toHousehold(): Household? {
     if (!exists()) return null
     val members =
         (get(MEMBERS) as? Map<*, *>)
@@ -252,10 +252,10 @@ private fun DocumentSnapshot.toHousehold(): Household? {
     )
 }
 
-private val SERVER_TIMEOUT = 20.seconds
+internal val SERVER_TIMEOUT = 20.seconds
 
 /** Runs [block]; timeouts and network failures become [OfflineException], other Firebase errors [ServerException]. */
-private suspend fun <T> withServer(block: suspend () -> T): T =
+internal suspend fun <T> withServer(block: suspend () -> T): T =
     try {
         withTimeout(SERVER_TIMEOUT) { block() }
     } catch (e: TimeoutCancellationException) {
@@ -264,11 +264,11 @@ private suspend fun <T> withServer(block: suspend () -> T): T =
         throw if (e.isNetworkError()) OfflineException(e) else ServerException(e.message ?: "Firebase error", e)
     }
 
-private fun FirebaseException.isNetworkError(): Boolean =
+internal fun FirebaseException.isNetworkError(): Boolean =
     this is FirebaseNetworkException ||
         (this is FirebaseFirestoreException && code == FirebaseFirestoreException.Code.UNAVAILABLE)
 
-private fun DocumentReference.snapshots(): Flow<DocumentSnapshot> =
+internal fun DocumentReference.snapshots(): Flow<DocumentSnapshot> =
     callbackFlow {
         val registration =
             addSnapshotListener { snapshot, error ->

@@ -49,6 +49,8 @@ android {
     }
 
     lint {
+        // Explicit, so its ignores also apply to library jars outside the project tree.
+        lintConfig = file("lint.xml")
         // Every check on, every warning fails the build (missing Hebrew strings included).
         checkAllWarnings = true
         warningsAsErrors = true
