@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ShopSync</string>
+    <string name="home_title">קניות</string>
+    <string name="home_empty_title">עדיין אין משק בית</string>
+    <string name="home_empty_body">צרו משק בית חדש או סרקו הזמנה ממישהו שכבר חבר בו.</string>
+    <string name="action_create_household">יצירת משק בית</string>
+    <string name="action_join_household">הצטרפות עם קוד QR</string>
+</resources>

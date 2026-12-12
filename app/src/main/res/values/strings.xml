@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ShopSync</string>
+    <string name="home_title">Shopping</string>
+    <string name="home_empty_title">No household yet</string>
+    <string name="home_empty_body">Create a household or scan an invite from someone who already has one.</string>
+    <string name="action_create_household">Create household</string>
+    <string name="action_join_household">Join with QR code</string>
+</resources>

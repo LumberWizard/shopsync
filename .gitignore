@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+# Firebase config and signing material are injected from CI secrets, never committed
+app/google-services.json
+*.jks
+*.keystore
