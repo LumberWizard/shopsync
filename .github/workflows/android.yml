@@ -42,6 +42,11 @@ jobs:
           :app:lintDebug
           :app:assembleDebug
 
+      # Gradle prints only lint's first finding; show them all in the log.
+      - name: Print lint findings
+        if: failure()
+        run: find app/build -name 'lint-results-*.txt' -exec cat {} +
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v6
         with:

@@ -39,9 +39,6 @@ android {
         checkAllWarnings = true
         warningsAsErrors = true
         abortOnError = true
-        // Print findings in the CI log too; the HTML/SARIF reports stay in build/reports.
-        textReport = true
-        textOutput = file("stdout")
         // New library versions are handled by Dependabot PRs, not by failing unrelated builds.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
     }
