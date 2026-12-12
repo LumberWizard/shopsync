@@ -1,23 +1,34 @@
 package io.github.lumberwizard.shopsync
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import dagger.hilt.android.AndroidEntryPoint
-import io.github.lumberwizard.shopsync.ui.home.HomeScreen
+import io.github.lumberwizard.shopsync.ui.AppViewModel
+import io.github.lumberwizard.shopsync.ui.ShopSyncRoot
 import io.github.lumberwizard.shopsync.ui.theme.ShopSyncTheme
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    // The same activity-scoped instance ShopSyncRoot gets from hiltViewModel().
+    private val appViewModel: AppViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) appViewModel.onLink(intent?.dataString)
         setContent {
             ShopSyncTheme {
-                // Household setup is wired up in milestone 2.
-                HomeScreen(onCreateHousehold = {}, onJoinHousehold = {})
+                ShopSyncRoot()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        appViewModel.onLink(intent.dataString)
     }
 }

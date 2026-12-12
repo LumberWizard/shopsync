@@ -1,9 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ShopSync</string>
-    <string name="home_title">קניות</string>
-    <string name="home_empty_title">עדיין אין משק בית</string>
-    <string name="home_empty_body">צרו משק בית חדש או סרקו הזמנה ממישהו שכבר חבר בו.</string>
-    <string name="action_create_household">יצירת משק בית</string>
-    <string name="action_join_household">הצטרפות עם קוד QR</string>
+
+    <string name="unavailable_title">אין חיבור</string>
+    <string name="unavailable_body">בהפעלה הראשונה ShopSync צריכה חיבור לאינטרנט.</string>
+    <string name="action_retry">ניסיון חוזר</string>
+
+    <string name="onboarding_title">ברוכים הבאים ל-ShopSync</string>
+    <string name="onboarding_name_label">השם שלך</string>
+    <string name="onboarding_name_hint">יוצג לשאר בני משק הבית.</string>
+    <string name="onboarding_choose_title">הגדרת משק הבית</string>
+    <string name="onboarding_join_body">סרקו את קוד ה-QR של ההזמנה בטלפון של חבר אחר במשק הבית, או הקלידו את הקוד.</string>
+    <string name="household_name_label">שם משק הבית</string>
+    <string name="invite_code_label">קוד הזמנה או שחזור</string>
+    <string name="removed_from_household">הוסרת ממשק הבית.</string>
+    <string name="action_continue">המשך</string>
+    <string name="action_create_household">יצירת משק בית חדש</string>
+    <string name="action_join_household">הצטרפות למשק בית קיים</string>
+    <string name="action_create">יצירה</string>
+    <string name="action_join">הצטרפות</string>
+    <string name="action_scan_qr">סריקת קוד QR</string>
+    <string name="action_back">חזרה</string>
+    <string name="working">רגע…</string>
+
+    <string name="error_offline">אין חיבור לשרת. בדקו את החיבור ונסו שוב.</string>
+    <string name="error_invalid_code">זה לא נראה כמו קוד של ShopSync.</string>
+    <string name="error_code_not_found">אין הזמנה עם הקוד הזה. בקשו הזמנה חדשה.</string>
+    <string name="error_code_expired">תוקף ההזמנה פג. בקשו הזמנה חדשה.</string>
+    <string name="error_join_refused">ההזמנה נדחתה. בקשו הזמנה חדשה.</string>
+    <string name="error_scanner_unavailable">סורק ה-QR לא זמין בטלפון הזה. הקלידו את הקוד במקום.</string>
+    <string name="error_generic">משהו השתבש. נסו שוב.</string>
+
+    <string name="home_lists_coming">רשימות החנויות יגיעו בעדכון הבא.</string>
+
+    <string name="household_title">משק הבית</string>
+    <string name="household_members">חברים</string>
+    <string name="member_me">%1$s (אני)</string>
+    <string name="action_remove_member">הסרת %1$s</string>
+    <string name="remove_member_title">להסיר את %1$s?</string>
+    <string name="remove_member_body">הגישה לרשימות של משק הבית תבוטל. אפשר להצטרף שוב עם הזמנה חדשה.</string>
+    <string name="action_remove">הסרה</string>
+    <string name="action_cancel">ביטול</string>
+    <string name="invite_title">הזמנת מישהו</string>
+    <string name="invite_body">אפשר לסרוק את הקוד הזה במצלמה או ב-ShopSync, או לשתף את הקישור. הוא תקף ל-24 שעות.</string>
+    <string name="invite_qr_description">קוד QR של ההזמנה</string>
+    <string name="invite_share_text">הצטרפו למשק הבית שלנו ב-ShopSync: %1$s\nאו הזינו את הקוד %2$s</string>
+    <string name="action_create_invite">יצירת הזמנה</string>
+    <string name="action_share">שיתוף</string>
+    <string name="recovery_title">קוד שחזור</string>
+    <string name="recovery_body">שמרו אותו במקום בטוח. אם תתקינו את האפליקציה מחדש או תחליפו טלפון, הצטרפו עם הקוד הזה. אין לו תאריך תפוגה.</string>
+    <string name="action_regenerate">החלפת הקוד</string>
+    <string name="regenerate_title">להחליף את קוד השחזור?</string>
+    <string name="regenerate_body">הקוד הישן יפסיק לעבוד.</string>
+    <string name="action_leave">עזיבת משק הבית</string>
+    <string name="leave_title">לעזוב את משק הבית?</string>
+    <string name="leave_body">כדי לחזור צריך הזמנה חדשה.</string>
+    <string name="action_leave_confirm">עזיבה</string>
 </resources>
