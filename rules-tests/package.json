@@ -1,0 +1,14 @@
+{
+  "name": "shopsync-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Firestore security rules tests, run against the local emulator.",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-shopsync \"node --test\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.0",
+    "firebase-tools": "^15.39.0"
+  }
+}

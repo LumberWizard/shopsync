@@ -46,9 +46,14 @@ tools/feedback-sync/                                                    (Node + 
 ```
 Rules that can be expressed without Android live in `domain/` so they're unit-tested on the JVM.
 
-**Firebase projects:** `shopsync-dev` for debug builds, `shopsync` for release builds, so testing never touches the
-household's real data. Their `google-services.json` files are injected from CI secrets into `app/src/debug/` and
-`app/src/release/`, never committed.
+**Firebase projects:** `shopsync-dev` for debug builds, a prod project for release builds, so testing never touches
+the household's real data. Their `google-services.json` files are written by CI from secrets into `app/src/debug/`
+and `app/src/release/`, never committed; without the secrets CI writes a placeholder so builds still compile.
+Security rules and indexes are deployed by CI with a per-project service account. The owner's steps are in
+[SETUP.md](SETUP.md).
+
+**Signing:** debug builds use the committed `app/debug.keystore` (not secret), so each CI debug APK installs over the
+previous one and the anonymous identity survives. Release builds use the owner's key from CI secrets.
 
 **Internationalization:** all strings in `values/` and `values-iw/` (a missing translation fails the build),
 `supportsRtl`, start/end layout only, mirrored directional icons, RTL screenshot tests. User-typed names are shown
@@ -71,9 +76,9 @@ versions. Shortcut for nearly everything: `./gradlew check` (the CI command adds
 
 ## Data model (Firestore)
 ```
-users/{uid}               displayName, householdId, lastFeedbackAt
-households/{hid}          name, memberIds[], members{uid: displayName}, createdBy
-  invites/{code}          createdBy, expiresAt (24 h; null for the recovery code)
+users/{uid}               displayName, householdId?, joinedWith? (invite code used to join), lastFeedbackAt
+invites/{code}            householdId, createdBy, createdAt, expiresAt (24 h; null for the recovery code)
+households/{hid}          name, memberIds[], members{uid: displayName}, createdBy, createdAt, recoveryCode
   stores/{sid}            name, kind: CATEGORY|STORE, includes[] (categories a STORE covers), color, icon,
                           sortOrder, archived, walkOrder{itemId: 0..1}, location?{lat, lng, radiusM, remind}
   items/{iid}             name, nameKey, unit?, defaultQty?, note?, barcodes[],
@@ -221,7 +226,7 @@ No GitHub token ships in the APK (it could be extracted). Firestore is the outbo
 - **Crashes**: an uncaught-exception handler saves the stack trace; the next launch sends it as kind CRASH with a
   hash of the top frames. One issue per crash signature; repeats add a "+1, version x.y" comment. (Crashlytics would
   need the paid plan to reach GitHub.)
-- **`feedback-to-issues.yml`** (every 30 min and on demand) runs `tools/feedback-sync` with a service-account key:
+- **`feedback-to-issues.yml`** (every 30 min and on demand) runs `tools/feedback-sync` with the prod service account (`FIREBASE_SA_PROD`):
   files NEW reports as issues (labels `from-app` plus `bug`/`enhancement`/`crash`; the document id in the body makes
   retries idempotent), marks them FILED with the issue number, and marks them CLOSED with a resolution once the
   issue closes. It reads all households' feedback with a collection-group query.
@@ -253,13 +258,23 @@ No GitHub token ships in the APK (it could be extracted). Firestore is the outbo
 | Settings | My feedback, export/import, updates, about |
 
 ## Security rules
-- Read/write `households/{hid}/**` only if `request.auth.uid` is in that household's `memberIds`.
-- Join: a user may add only their own uid to `memberIds`, in a batch whose invite (checked with `get`/`getAfter`)
-  exists, belongs to this household and hasn't expired.
+- Read/write `households/{hid}/**` only if `request.auth.uid` is in that household's `memberIds`. Members may rename
+  the household, rotate the recovery code and remove members, but never add anyone.
+- **Invites** are top level (`invites/{code}`), since a joiner knows only the code. Codes are random Crockford
+  base32: 12 characters for invites, 16 for the recovery code. Any signed-in user may `get` one invite by its code;
+  `list` is denied, so codes can't be enumerated. Only members create them, and only the current recovery code may
+  have no expiry.
+- **Join**: one batch sets `users/{uid}.joinedWith = code` and adds the joiner's own uid and name to the household.
+  The household rule reads the code with `getAfter` and checks the invite exists, belongs to this household and
+  hasn't expired. Nothing else may change in that write.
+- Users read and write only their own `users` doc; `householdId` may only point at a household they're a member of
+  after the write.
 - Feedback: members may only *create*, with their own uid, text ≤ 4000 chars, at most one per minute (via
   `users/{uid}.lastFeedbackAt`). Only the sync service account updates it.
 - Tested with `@firebase/rules-unit-testing` against the emulator in CI.
-- Recommended: Firebase App Check (Play Integrity), so only the real app can reach the projects.
+- **App Check** (milestone 5, once the release key exists): Play Integrity provider configured for an app
+  distributed outside Google Play: "recognized by Play" and "licensed" not required, device integrity as the
+  minimum, signing certificate SHA-256 registered. Debug builds use the App Check debug provider.
 
 ## Milestones
 Ordered so the household can start using the app, and reporting problems, as early as possible.
@@ -278,13 +293,12 @@ Ordered so the household can start using the app, and reporting problems, as ear
    indicator, per-store home-screen shortcuts.
 
 ## One-time setup (by the owner)
-1. Two Firebase projects (dev, prod). In each: add the Android app `io.github.lumberwizard.shopsync`, enable
-   Anonymous sign-in and Firestore, download `google-services.json`, deploy the rules
-   (`firebase deploy --only firestore`).
-2. GitHub secrets: `GOOGLE_SERVICES_JSON_DEV`, `GOOGLE_SERVICES_JSON_PROD`, the signing keystore and its passwords,
-   and `FIREBASE_SA_JSON` (a service-account key for the prod project, for feedback sync).
-3. GitHub disables scheduled workflows after 60 days without repository activity; re-enable
-   `feedback-to-issues` if that happens.
+Step by step in [SETUP.md](SETUP.md):
+1. Two Firebase projects (dev, prod) with Anonymous sign-in and Firestore enabled.
+2. GitHub secrets: `GOOGLE_SERVICES_JSON_DEV` / `_PROD`, `FIREBASE_SA_DEV` / `_PROD` (service accounts that let CI
+   deploy rules; prod's also reads feedback from milestone 5), and the release keystore with its passwords
+   (milestone 5).
+3. Scheduled workflows run only from `main`; GitHub disables them after 60 days without repository activity.
 
 ## Verification
 **Automated (CI, every push):** the linters and static analysis above, then tests and `assembleDebug`:

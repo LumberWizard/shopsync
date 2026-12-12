@@ -25,12 +25,21 @@ jobs:
           bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
           ./actionlint -color
 
+      - name: Lint shell scripts
+        run: shellcheck .github/scripts/*.sh
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@v5
+
+      - name: Write Firebase config
+        env:
+          GOOGLE_SERVICES_JSON_DEV: ${{ secrets.GOOGLE_SERVICES_JSON_DEV }}
+          GOOGLE_SERVICES_JSON_PROD: ${{ secrets.GOOGLE_SERVICES_JSON_PROD }}
+        run: .github/scripts/write-google-services.sh
 
       # One run so every tool reports, even when an earlier one fails:
       # ktlint (spotlessCheck), detekt with and without type resolution, Android Lint, unit tests, debug APK.

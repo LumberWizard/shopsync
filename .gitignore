@@ -8,5 +8,8 @@ captures/
 .kotlin/
 # Firebase config and signing material are injected from CI secrets, never committed
 app/google-services.json
+app/src/*/google-services.json
 *.jks
 *.keystore
+# ...except the debug key, which is deliberately shared (see docs/SETUP.md)
+!app/debug.keystore

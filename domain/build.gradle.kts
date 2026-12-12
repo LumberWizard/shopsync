@@ -1,5 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // Android Lint on this JVM module: catches APIs missing on the app's minSdk, since this code runs on Android too.
+    alias(libs.plugins.android.lint)
 }
 
 java {

@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+    // Reads app/src/<buildType>/google-services.json, written by CI from secrets (see docs/SETUP.md).
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -15,6 +17,17 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        // A fixed, committed debug key: every CI debug APK installs over the previous one, keeping the
+        // anonymous sign-in. Not secret; release builds use the owner's key.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -40,6 +53,8 @@ android {
         checkAllWarnings = true
         warningsAsErrors = true
         abortOnError = true
+        // Also lint :domain (it applies com.android.lint), with the app's minSdk.
+        checkDependencies = true
         // New library versions are handled by Dependabot PRs, not by failing unrelated builds.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
     }
@@ -63,6 +78,16 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.play.services.code.scanner)
+    implementation(libs.zxing.core)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.hilt.android)
@@ -71,4 +96,6 @@ dependencies {
     coreLibraryDesugaring(libs.android.desugarJdkLibs)
 
     testImplementation(libs.junit4)
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
