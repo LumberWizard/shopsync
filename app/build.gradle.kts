@@ -49,8 +49,6 @@ android {
     }
 
     lint {
-        // Explicit, so its ignores also apply to library jars outside the project tree.
-        lintConfig = file("lint.xml")
         // Every check on, every warning fails the build (missing Hebrew strings included).
         checkAllWarnings = true
         warningsAsErrors = true
@@ -58,7 +56,15 @@ android {
         // Also lint :domain (it applies com.android.lint), with the app's minSdk.
         checkDependencies = true
         // New library versions are handled by Dependabot PRs, not by failing unrelated builds.
-        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+        disable +=
+            setOf(
+                "GradleDependency",
+                "NewerVersionAvailable",
+                "AndroidGradlePluginVersion",
+                // Off by default; it flags gRPC (under Firestore) for JNDI DNS code that never runs on Android, and
+                // lint.xml ignores don't reach jars in the Gradle cache. Our own code compiles against android.jar.
+                "InvalidPackage",
+            )
     }
 }
 
