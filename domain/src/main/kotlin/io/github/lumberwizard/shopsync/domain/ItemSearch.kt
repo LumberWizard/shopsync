@@ -4,7 +4,6 @@ import io.github.lumberwizard.shopsync.domain.model.Item
 
 /** Autocomplete over the household's item catalog. */
 object ItemSearch {
-
     /**
      * Items whose name starts with [query], or has a word starting with it, best matches first:
      * exact name, then whole-name prefix, then word prefix; ties broken by how often the item was bought.
@@ -15,15 +14,15 @@ object ItemSearch {
         return items
             .mapNotNull { item ->
                 val key = NameKey.of(item.name)
-                val rank = when {
-                    key == q -> 0
-                    key.startsWith(q) -> 1
-                    key.split(' ').any { it.startsWith(q) } -> 2
-                    else -> return@mapNotNull null
-                }
+                val rank =
+                    when {
+                        key == q -> 0
+                        key.startsWith(q) -> 1
+                        key.split(' ').any { it.startsWith(q) } -> 2
+                        else -> return@mapNotNull null
+                    }
                 Triple(item, rank, key)
-            }
-            .sortedWith(compareBy({ it.second }, { -it.first.purchaseCount }, { it.third }))
+            }.sortedWith(compareBy({ it.second }, { -it.first.purchaseCount }, { it.third }))
             .take(limit)
             .map { it.first }
     }

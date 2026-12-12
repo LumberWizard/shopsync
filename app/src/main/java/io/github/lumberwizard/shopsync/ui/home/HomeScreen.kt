@@ -25,18 +25,17 @@ import io.github.lumberwizard.shopsync.ui.theme.ShopSyncTheme
 /** Placeholder until household setup (milestone 2) lands; the buttons are wired up there. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(
-    onCreateHousehold: () -> Unit = {},
-    onJoinHousehold: () -> Unit = {},
-) {
+fun HomeScreen(onCreateHousehold: () -> Unit, onJoinHousehold: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(
+        modifier = modifier,
         topBar = { TopAppBar(title = { Text(stringResource(R.string.home_title)) }) },
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -63,5 +62,5 @@ fun HomeScreen(
 @Preview(showBackground = true, locale = "iw")
 @Composable
 private fun HomeScreenPreview() {
-    ShopSyncTheme(dynamicColor = false) { HomeScreen() }
+    ShopSyncTheme(dynamicColor = false) { HomeScreen(onCreateHousehold = {}, onJoinHousehold = {}) }
 }

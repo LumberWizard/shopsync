@@ -14,9 +14,10 @@ object NameKey {
     fun of(name: String): String {
         // NFD splits accented Latin letters; Hebrew points are already separate nonspacing marks (\p{Mn}).
         val stripped = Normalizer.normalize(name, Normalizer.Form.NFD).replace(combiningMarks, "")
-        val folded = buildString(stripped.length) {
-            for (c in stripped.lowercase()) append(finals[c] ?: c)
-        }
+        val folded =
+            buildString(stripped.length) {
+                for (c in stripped.lowercase()) append(finals[c] ?: c)
+            }
         return folded.trim().replace(whitespace, " ")
     }
 }

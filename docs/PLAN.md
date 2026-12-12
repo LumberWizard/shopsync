@@ -1,336 +1,311 @@
-# ShopSync — Household Shopping List App (Android)
+# ShopSync: design and plan
 
-## Context
-The repo (`lumberwizard/shopsync`) is empty (LICENSE only). Goal: an Android app where a household shares
-shopping lists. Items remember which stores/categories they're bought at; at a store you pick it and see only
-what to buy there. Optional per-item stock tracking drives which store lists an item lands on (e.g. detergent:
-wholesale when low, supermarket too when nearly out). Sync across household devices with low-friction auth.
+A household shopping-list app for Android. Items remember where they're bought; at a store you see only what to
+buy there. Optional stock tracking moves items onto the right lists by itself. Shared carts update stock when a
+trip ends, coupons remind you at the right store, and everything syncs live across the household's phones.
 
-## Tech stack
-- Kotlin, Jetpack Compose + Material 3, single-activity, Navigation-Compose
-- MVVM: ViewModel + `StateFlow`, Coroutines/Flow, Hilt for DI
-- Backend: **Firebase** — Cloud Firestore (realtime sync + built-in offline cache, free Spark tier is ample for a household) and Firebase Auth
-- Auth: Firebase **anonymous auth** (no account, no email/password); household join via QR code / share link
-- QR scanning: Google Play services code scanner (no camera permission needed); QR generation with ZXing core
-- On-device only: ML Kit Document Scanner (photo capture and cleanup only), Tesseract4Android (Hebrew + English OCR), Play services geofencing, jsoup for recipe pages
-- minSdk 26, targetSdk latest; Gradle version catalog
-- Build/CI: GitHub Actions (this container has no Android SDK) — unit tests, lint, debug APK artifact; signed release APK on tag
-- Distribution: sideloaded APK attached to GitHub Releases; in-app "update available" check against the
-  latest release tag (GitHub API) with a link to download
-- i18n: English + Hebrew from day one — all strings in `values/` + `values-iw/`, `supportsRtl`, start/end
-  (never left/right) padding, mirrored icons where directional; RTL screenshot tests in CI.
-  Item and store names are user data, shown as typed (mixed-direction text handled with `BidiFormatter`).
-  Search normalization strips Hebrew niqqud and folds final letters (ך→כ etc.) for matching.
-- No push notifications (stays on free Spark plan, no Cloud Functions); lists update live while the app is open
+**Status:** milestone 1 done (project scaffold, CI, static analysis, core list rules). See [Milestones](#milestones).
 
-## Domain model (Firestore)
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Backend | Firebase: Firestore (live sync, offline cache) + Auth, free Spark plan. No Cloud Functions. |
+| Identity | Anonymous per-device sign-in, no accounts. Join a household by QR invite; a recovery code covers losing every phone. |
+| Stores | Each item has stores/categories. A named store can *cover* categories ("Shufersal" covers "supermarket"). |
+| Stock | Optional per item, as a count with a unit or as levels (Out/Low/Half/Full). Per-store thresholds decide which lists it appears on. |
+| Shopping | Tap = into a shared cart; one confirm at the end updates stock. Live view of other shoppers' carts, same store or not. |
+| Coupons | Text codes first (barcode optional), tied to stores, surfaced while shopping there. |
+| Languages | English and Hebrew (RTL) from day one. |
+| Distribution | Signed APK on GitHub Releases (public repo), in-app update check. |
+| Notifications | No push. Only local notifications (arrival reminder, active trip). |
+| Location | Arrival reminders use on-device geofencing; the user's position never leaves the phone. |
+| Feedback | In-app feedback and crash reports become GitHub issues via a scheduled Action; no token in the app. |
+| Not doing | Pack sizes (stores sell several), staple-interval guessing (stock covers it), item groups, push, photos in the cloud. |
+
+## Architecture
+
+**Stack:** Kotlin 2.3, Jetpack Compose + Material 3, single activity with Navigation-Compose, ViewModel +
+`StateFlow` + coroutines, Hilt. minSdk 26, compile/target SDK 37, AGP 9, Gradle version catalog.
+
+**On-device helpers:** Play services code scanner (QR invites, product barcodes; no camera permission), ZXing core
+(rendering QR and coupon barcodes), Play services geofencing, ML Kit Document Scanner (cookbook photo capture
+only), Tesseract4Android (Hebrew + English OCR), jsoup (recipe pages).
+
+**Modules**
 ```
-users/{uid}                     displayName, householdId, deviceLabel
-households/{hid}                name, memberIds[], members{uid: displayName}, createdBy
-  invites/{code}                createdBy, expiresAt (24h) | null for the recovery code, singleUse
-  stores/{sid}                  name, kind: CATEGORY|STORE, includes[] (category sids a store also covers),
-                                color, icon, sortOrder, archived,
-                                walkOrder: { itemId: position 0..1 }   // learned aisle order
-                                location?: { lat, lng, radiusM, remind: bool }   // pinned store spot
-  items/{iid}                   (the catalog = the "cache")
-     name, nameKey (normalized for dedupe/search), unit?, defaultQty?, note?
-     storeRules: [{ storeId, stockThreshold?: number }]   // null threshold = "normal place to buy"
-     stock?: { tracked: bool, mode: COUNT|LEVEL, amount: number, unit?, step }
-        // LEVEL maps Out/Low/Half/Full → 0/1/2/3 so thresholds & rules use one numeric scale
-     need?: { source: MANUAL|STOCK, qty, onlyStores?: [sid], addedBy, addedAt }   // null = not on list
-     lastBoughtAt, lastBoughtStore, purchaseCount
-     barcodes[]                 // product barcodes linked to this item (scan-at-home flow)
-     unavailableAt: { storeId: { by, at } }   // "out of stock here"; ignored after 48 h
-     inCart: { tripId: { storeId, by, qty, at } }   // denormalized mirror of active carts (see trips)
-  trips/{tid}                   storeId, status: ACTIVE|DONE|ABANDONED, startedBy, participants{uid: lastSeenAt},
-                                startedAt, finishedBy?, finishedAt?
-    cart/{itemId}               qty, addedBy, addedAt          // one doc per entry → no contention on trip doc
-  feedback/{fid}                kind: BUG|IDEA|OTHER|CRASH, stackHash?, text, screen, diagnostics{appVersion, android, device,
-                                locale, recentLog[]}, createdBy, createdAt, status: NEW|FILED|CLOSED,
-                                issueNumber?, issueUrl?, resolution?
-  coupons/{cid}                 title, storeIds[], code?, barcode?: { format, value }, itemIds[]?,
-                                validFrom?, validUntil?, minSpend?, reusable: bool, usedAt?, usedBy?, note?
-  history/{eid}                 append-only: bought/added/stock-change/coupon-used events (undo + future stats)
+domain/   pure Kotlin/JVM: models and rules (list membership, ordering, search, parsers). No Android.
+app/      Android app
+  data/     Firestore refs, DTO mappers, repositories (Auth, Household, Store, Item, Trip, Coupon, Feedback)
+  ui/       onboarding/, home/, storelist/, additem/, itemdetail/, pantry/, stores/, coupons/, household/,
+            feedback/, theme/
+  di/       Hilt modules
+firestore.rules, firestore.indexes.json, firebase.json, rules-tests/   (security rules + emulator tests)
+tools/feedback-sync/                                                    (Node + firebase-admin)
+.github/workflows/  android.yml (CI), release.yml (tags), feedback-to-issues.yml (cron)
 ```
-One household list; per-store lists are *views*. No duplicated list rows → no sync conflicts between lists.
+Rules that can be expressed without Android live in `domain/` so they're unit-tested on the JVM.
 
-### List-membership rule (pure Kotlin, unit-tested: `domain/ListRules.kt`)
-Item I appears on store S's list when:
-1. **Manual need** (`need.source = MANUAL`): S ∈ I's stores (or `onlyStores` if set for this addition), expanding
-   a STORE's `includes` categories — i.e. "Shufersal" shows items tagged "supermarket".
-2. **Stock-driven**: I.stock.tracked and for some rule `(S, t)` with `t != null`, `stock.amount <= t`.
-   Example detergent: `[(wholesale, 2), (supermarket, 0.5)]` → at 2 bottles only wholesale, at 0 both.
-   Rules without threshold apply only to manual adds.
-3. Items with a threshold met show a "low stock" badge; items below their *lowest* threshold show "urgent".
+**Firebase projects:** `shopsync-dev` for debug builds, `shopsync` for release builds, so testing never touches the
+household's real data. Their `google-services.json` files are injected from CI secrets into `app/src/debug/` and
+`app/src/release/`, never committed.
 
-### Shopping trip (cart) flow — the core in-store UX
-- **Starting is implicit**: opening a store list creates nothing; the first tap on an item silently starts a trip
-  for that store, or joins the household's existing ACTIVE trip at that store (several people at one store share
-  one cart).
-- **Tap item = into cart**: row slides into a collapsible "In cart (n)" section at the bottom, strikethrough, still
-  tappable to undo. No dialogs while shopping. Long-press/trailing stepper adjusts qty (prefilled from `need.qty`
-  or item `defaultQty`).
-- **Finish trip** (bottom bar button "Done shopping · n items"): one summary sheet listing cart items with
-  pre-filled qty steppers for COUNT items (LEVEL items default to "Full", tap to change), a per-item "still need
-  more" toggle, and the coupon reminder (below). One tap "Confirm" → single batched write: clear `need`,
-  `FieldValue.increment` stock, `lastBought*`, remove this trip's `inCart` entries, history events, trip `DONE`.
-  Undo snackbar reverts the batch (history holds the deltas).
-- Items left unchecked simply stay on the list. "Discard trip" empties the cart without changes.
-- **Forgotten trips**: if an ACTIVE trip is >3h old when anyone opens the app, banner "Finish your trip at X?"
-  (Confirm / Discard). Optional persistent notification while a trip is active with a "Finish" action.
-- Quick path for single items: swipe-to-bought on a row bypasses the cart (immediate check-off).
+**Internationalization:** all strings in `values/` and `values-iw/` (a missing translation fails the build),
+`supportsRtl`, start/end layout only, mirrored directional icons, RTL screenshot tests. User-typed names are shown
+as typed (`BidiFormatter` for mixed direction). Matching uses `NameKey`: case, accents and Hebrew niqqud are
+ignored and final letters folded.
 
-### Multiple shoppers at once (live)
-All screens are driven by Firestore snapshot listeners, so every change shows on every phone within about a second.
-Offline writes queue locally and merge on reconnect.
-- **Same store, several shoppers**: one shared trip. Each cart entry is its own doc (`cart/{itemId}`), so
-  simultaneous taps on different items never conflict. If two people tap the same item, the second sees it already
-  in the cart with the first person's name. Each row shows a small initial avatar for who added it. A header shows
-  "Shopping with Dana" (participants seen in the last 10 min via a `lastSeenAt` heartbeat).
-  Anyone can tap "Done shopping": it finishes the whole shared trip. Other participants see "Dana finished the
-  trip" and their screen clears to whatever is still needed.
-- **Different stores at the same time**: separate trips. Cart writes also update the item's `inCart.{tripId}`
-  (same batch), so every list knows what's in any active cart without extra queries:
-  - An item on my list that's in someone's cart elsewhere shows de-emphasised with "In Dana's cart · Wholesale".
-    I can still tap it ("grab anyway"), and then it's in both carts.
-  - Finishing either trip only touches that trip's entries. If both buy it, stock is incremented twice, which is
-    correct.
-  - A transaction on cart-add catches the race where two stores add the same item at the same moment. Both
-    succeed; the second shopper gets a one-line notice "Dana just added this at Wholesale".
-- **"Shopping now" strip** on Home and at the top of every store list: one chip per active trip ("Dana @ Wholesale
-  · 5 in cart"). Tapping one opens that cart live and read-only, so you can see what's been covered, or call out
-  "grab milk too". From the strip you can add an item straight to *their* store's list. It appears on their screen
-  highlighted as "new".
-- Trips older than about 3 h with no activity are offered for finish/discard (see Forgotten trips).
+### Code quality: linters and static analysis
+All of these run in CI on every push and fail the build on any finding:
 
-### Discount codes / coupons
-- **Coupons screen** (Home → Coupons): add a coupon with a title, the stores or categories it applies to
-  (expanded through `includes`, so a "supermarket" coupon shows at Shufersal), and the code itself, usually plain
-  text (shown large with a copy button, for a cashier or an online checkout). Optional: a barcode for the rare
-  scannable coupon, validity dates, min spend, linked items, and single-use vs reusable.
-- **Reminders while shopping**:
-  - The store list shows a banner at the top while coupons apply here: "2 coupons for this store", which expands to
-    the list.
-  - Items linked to a coupon get a tag icon on their row.
-  - The finish-trip sheet opens with a "Use your coupons" step before Confirm. Tapping a coupon shows it full
-    screen (big text code, or the barcode if it has one, screen brightness maxed) for the cashier.
-  - Single-use coupons get a checkbox "Used" in the finish sheet. They're pre-checked if shown during checkout, and
-    confirming marks `usedAt`.
-- Expiry: coupons expiring within 7 days get a badge on Home and on the store chip. Expired or used coupons move to
-  a collapsed "Past" section and are kept for reuse as templates.
-- Optional barcode rendering with ZXing core (EAN-13, Code128, QR). No images stored, so no Firebase Storage or Blaze plan
-  is needed.
+| Tool | Covers | Run locally |
+|---|---|---|
+| ktlint (via Spotless) | Kotlin and Gradle script formatting (settings from `.editorconfig`); whitespace in docs and YAML | `./gradlew spotlessCheck` (`spotlessApply` fixes) |
+| detekt + Compose rules | Static analysis: complexity, bugs, style, Compose conventions; also with type resolution | `./gradlew detekt detektMain detektTest` |
+| Android Lint (all checks on, warnings are errors) | Android API misuse, resources, translations, accessibility, security | `./gradlew :app:lintDebug` |
+| Kotlin compiler | All warnings are errors | any build |
+| actionlint | GitHub Actions workflow files | `actionlint` |
 
-### "Not available here"
-- In a trip, swipe or long-press → "Out of stock here". The row moves to a small "Not here" section, the item stays
-  on the household list and the finish sheet doesn't count it.
-- Other store lists show "Shufersal was out · yesterday" on it, so whoever passes another store grabs it.
-- The mark is ignored after 48 h (computed from `at`, no cleanup job needed) and is removed when the item is bought
-  anywhere.
+Dependabot opens weekly PRs for Gradle dependencies and GitHub Actions, so lint doesn't need to fail on new
+versions. Shortcut for nearly everything: `./gradlew check` (the CI command adds the type-resolved detekt tasks).
 
-### Learned aisle order
-- Each time an item goes into a cart, its position in that trip (0 = first, 1 = last) updates the store's
-  `walkOrder.{itemId}` as a moving average (weight 0.3 for the newest trip).
-- Store lists sort by that position, so after a couple of trips the list follows the path through the store.
-  Items with no position yet show first in a small "Not placed yet" group. Items in someone else's cart still sink.
-- Manual drag-to-reorder in the list overrides the learned value.
-- Per store, not per category: Shufersal and the supermarket category each learn their own order.
-
-### Stock flow
-- Home "pantry" screen: quick −/+ on tracked items; dropping below a threshold auto-adds (computed, not stored).
-- **Scan at home**: Home → scan button (same Play services scanner, no camera permission). A known barcode
-  opens a small sheet for its item: "Used one" (−step), "Ran out" (stock 0, or OUT for levels), "Add to list".
-  An unknown barcode asks once which item it belongs to (search, or create) and links it to `barcodes[]`.
-- Stock increments happen only on trip confirm (or manual pantry edit) so "in cart" never inflates stock.
-- All writes are field-level updates / increments / transactions (no whole-doc overwrites) → safe concurrent edits.
-
-### Arrival reminder ("You're at Shufersal")
-- Opt-in per store: Stores manager → "Remind me when I'm here" → pin the spot on a map or use "I'm here now".
-- Uses Android's on-device geofencing (Play services). The app never sends your position anywhere; it only learns
-  "entered store X" from the phone. The store's pinned spot is synced to the household, since it's the store's
-  address, not anyone's whereabouts. (The phone's own location services work as usual, as for any app.)
-- Trigger on *dwell* of 2 minutes within ~150 m, so driving past doesn't fire. Local notification: "Shufersal:
-  7 items, 2 coupons", tap opens that store's list. Not shown if you already have an active trip there, or if
-  nothing is needed and no coupon applies.
-- Needs "Allow all the time" location permission, which Android grants in a separate settings screen; the app
-  explains why first and keeps working fully without it.
-
-### Paste or share a list in
-- Share text from any app into ShopSync, or paste into Add item. Lines, commas and "ו"/"and" split it into items.
-- Leading/trailing quantities are parsed ("2 milk", "חלב x2", "3 בקבוקי מים"). Each entry is matched to the
-  catalog with `ItemSearch`, so remembered stores are reused.
-- A preview lists every entry with its match and store chips (unknown items get the recent-stores suggestion).
-  Untick or fix, then "Add n items".
-
-### Add from a recipe
-All on the phone; no server and no paid API.
-- **From a website**: share the recipe page's link into ShopSync. The app downloads the page and reads the
-  standard recipe markup most recipe sites embed (schema.org `Recipe` → `recipeIngredient`, in JSON-LD or
-  microdata), Hebrew sites included. If a page has none, it falls back to letting you select text.
-- **From a cookbook photo** (physical pages: perspective, page curl, glare, two-column layouts, ingredients mixed
-  with method text, Hebrew with or without niqqud):
-  1. **Capture** with the ML Kit Document Scanner (`play-services-mlkit-document-scanner`): no camera permission,
-     edge detection, perspective correction, deskewing and glare/shadow cleanup. It only processes the image, so
-     language doesn't matter (ML Kit's *text recognizer* has no Hebrew, so it isn't used). Multi-page capture covers
-     recipes that span a page turn; picking an existing photo from the gallery also works.
-  2. **Mark the ingredients area**: a crop box over the cleaned page, dragged to the ingredients column, keeping
-     out method text and the other column.
-  3. **OCR** with Tesseract (Tesseract4Android, Apache-2.0), `heb+eng` models from tessdata_best (more accurate
-     than `fast` on printed books, about 10 MB total), downloaded on first use with progress and cached. Page
-     segmentation "single block", after light preprocessing (grayscale, adaptive threshold).
-  4. **Line picker**: one checkbox per recognized line, RTL-aware. Lines that look like ingredients (start or end
-     with a quantity or a unit from the parser's lexicon) are pre-ticked; headings ("לבצק", "For the sauce") and
-     method sentences start unticked. Tap a line to fix its text.
-  5. **Parse and match**: ticked lines → `IngredientParser` → `ItemSearch`. `NameKey` already strips niqqud and
-     folds final letters, so vowelized cookbook text matches plain catalog names. Then the same add preview as
-     paste import, with "you have this" items unticked.
-  6. **Expectations stated in the UI**: good on clean printed text; decorative fonts, handwriting and heavy niqqud
-     lower accuracy, hence the editable line picker.
-- **Fallback that needs nothing** (for a page that reads badly): copy the text with Google Lens or the phone's own text selection and share it
-  in, which uses the paste flow above.
-- **Ingredient parser** (`domain/IngredientParser.kt`, unit-tested): strips quantities, fractions and units
-  (Hebrew and English lexicon: כוס, כף, כפית, גרם, ק"ג, מ"ל, ליטר, חבילה, cup, tbsp, tsp, g, kg, ml…) and
-  descriptors ("קצוץ", "chopped"), then matches the catalog. Same preview as paste; items whose tracked stock is
-  comfortably above threshold start unticked ("you have this").
-
-### In-app feedback → GitHub issues
-No GitHub token ships in the APK: tokens can be pulled out of an APK and abused. Firestore acts as the outbox
-instead, and a GitHub Actions job does the filing:
-- **App**: overflow menu "Send feedback" on every screen. The sheet has Bug / Idea / Other, a text box, and a
-  pre-filled, expandable "Included info" (app version, Android version, device model, language, current screen,
-  last ~50 lines of an in-memory log ring buffer with no item names). Nothing hidden: the user sees exactly what's
-  sent. One tap "Send" writes `feedback/{fid}`. It works offline and goes out when back online.
-- **Workflow** `.github/workflows/feedback-to-issues.yml` (cron every 30 min + manual run):
-  a small Node script (`tools/feedback-sync/`) using `firebase-admin` with a service-account key from GitHub secret
-  `FIREBASE_SA_JSON`:
-  1. For each `status == NEW`: create an issue via `GITHUB_TOKEN` (`permissions: issues: write`). The title is the
-     first line of the text, labels are `from-app` + `bug`/`enhancement`, and the body holds the text, diagnostics
-     and the Firestore doc id. Then set the doc to `FILED` with `issueNumber` and `issueUrl`. This is idempotent: the
-     doc id is in the body, so issues are searched before creating to avoid duplicates on retry.
-  2. For FILED docs whose issue is now closed, set `CLOSED` + `resolution` (the last comment or the release it
-     shipped in).
-- **"My feedback"** list in Settings shows each report's status (Sent → Filed #12 → Closed) so people know it was
-  heard.
-- Reporter shows in the issue as "household member" plus a short hashed id, never the display name, in case the
-  repo is or becomes public.
-- Rules: members may only *create* feedback with their own uid, text ≤ 4000 chars, and at most 1 per minute per
-  user (enforced via `users/{uid}.lastFeedbackAt` with `getAfter`). No updates from clients. The service account
-  bypasses rules.
-- **Crashes**: an uncaught-exception handler writes the stack trace to a local file; on the next launch the app
-  sends it as `feedback` of kind CRASH, with `stackHash` (hash of the top frames). The sync script files one issue
-  per `stackHash` (label `crash`) and adds a "+1, version x.y" comment for repeats instead of new issues. This
-  replaces Crashlytics, whose reports can't be fed to GitHub issues without the paid plan.
-- Issues labelled `from-app` are the queue for me to review and fix in later sessions.
-
-### Behind the scenes
-- **Two Firebase projects**: `shopsync-dev` for debug builds and testing, `shopsync` for release builds, so your
-  real household's data is never touched by test builds. `app/src/debug/google-services.json` and
-  `app/src/release/google-services.json`, both injected from CI secrets.
-- **Export / import**: Settings → Export household writes one JSON file (items, stores, coupons, trips history)
-  through the system file picker. Import restores it into a new, empty household. Insurance against losing every
-  phone and the recovery code.
-- **Releases**: pushing tag `vX.Y.Z` builds a signed APK, attaches it to a GitHub Release, and generates the notes
-  from merged PR titles and commits since the last tag. The app's update check shows those notes before
-  downloading; after updating, "What's new" shows once.
-
-## Auth & household flow
-1. First launch: silent `signInAnonymously()`; ask only "Your name" (used for "in Dana's cart", history).
-2. "Create household" (name) or "Join household" (scan QR / open `shopsync://join?code=…` link).
-3. Existing member: Household screen → "Invite" shows QR + share-link; code doc expires in 24h.
-4. Reinstall / new phone = new anonymous uid → just re-scan an invite QR from any member. Member list lets
-   members remove stale devices.
-5. **Recovery code** (guards against every phone being lost at once): household has one non-expiring invite
-   shown as text/QR in Household screen ("save this somewhere"); members can regenerate it (revokes the old one).
-   Note: anonymous identity is lost on uninstall/clear-data; Android backup does not restore it.
-6. Security rules (no Cloud Functions needed → stays on free plan):
-   - read/write `households/{hid}/**` only if `request.auth.uid in households/{hid}.memberIds`
-   - joining: user may add *only their own uid* to `memberIds` if `invites/{code}` exists, unexpired, for this hid
-     (validated with `get()`/`getAfter()` in a batched write).
-   - Rules tested with the Firebase emulator (`firestore.rules`, `rules-tests/` with `@firebase/rules-unit-testing`).
-
-## UI (Compose screens)
-- **Home / Store picker**: grid of store chips with item counts; "All items" tile; last-used store pinned first.
-- **Store list**: items needed here, grouped (urgent → normal → low-stock-only), big tap targets, tap → cart,
-  "In cart" section, "Done shopping" bottom bar, keep-screen-on while a trip is active, quick-add field at top
-  (add something you spot in the aisle straight into cart). Toggle "show other-stores items" collapsed section.
-  Rows follow the store's learned walking order (see below); urgency is a badge, not the sort key.
-- **Add item**: single text field with autocomplete over catalog (`nameKey` prefix match, ranked by purchaseCount).
-  Existing item → one tap adds with remembered stores (chips shown, editable, "only this time" toggle).
-  New item → store chip selector (recent stores pre-suggested), optional qty/note.
-- **Item detail**: name, unit, stores with optional stock thresholds (rule editor: per store "always" or "when ≤ N"),
-  stock tracking toggle + amount, history.
-- **Shopping now strip / live cart view**: see Multiple shoppers.
-- **Coupons**: list grouped by store, add/edit, full-screen checkout display.
-- **Pantry**: tracked items with amount steppers, sorted by closeness to threshold.
-- **Stores manager**: create/rename/reorder/archive, CATEGORY vs STORE, "store also covers" categories.
-- **Household**: members, invite QR, leave household, sign out.
-
-## Project layout
+## Data model (Firestore)
 ```
-app/src/main/java/.../shopsync/
-  data/       FirestoreRefs, dto/, repository/ (ItemRepository, StoreRepository, HouseholdRepository, AuthRepository)
-  domain/     model/ (Item, Store, StoreRule, Stock, Need), ListRules.kt, ItemSearch.kt
-  ui/         home/, storelist/, additem/, itemdetail/, pantry/, stores/, household/, onboarding/, theme/
-  di/         AppModule (Hilt)
-firestore.rules, firestore.indexes.json, firebase.json
-.github/workflows/android.yml, .github/workflows/feedback-to-issues.yml
-tools/feedback-sync/   (Node + firebase-admin)
+users/{uid}               displayName, householdId, lastFeedbackAt
+households/{hid}          name, memberIds[], members{uid: displayName}, createdBy
+  invites/{code}          createdBy, expiresAt (24 h; null for the recovery code)
+  stores/{sid}            name, kind: CATEGORY|STORE, includes[] (categories a STORE covers), color, icon,
+                          sortOrder, archived, walkOrder{itemId: 0..1}, location?{lat, lng, radiusM, remind}
+  items/{iid}             name, nameKey, unit?, defaultQty?, note?, barcodes[],
+                          storeRules[{storeId, stockThreshold?}],
+                          stock?{mode: COUNT|LEVEL, amount, unit?, step},     // null = not tracked
+                          need?{qty?, onlyStores?[], addedBy, addedAt},         // null = not manually added
+                          inCart{tripId: {storeId, by, qty?, at}},              // mirror of active carts
+                          unavailableAt{storeId: {by, at}},                     // "out of stock here"
+                          purchaseCount, lastBoughtAt, lastBoughtStore
+  trips/{tid}             storeId, status: ACTIVE|DONE|ABANDONED, startedBy, participants{uid: lastSeenAt},
+                          startedAt, finishedBy?, finishedAt?
+    cart/{itemId}         qty?, addedBy, addedAt                                // one doc per entry
+  coupons/{cid}           title, storeIds[], code?, barcode?{format, value}, itemIds[], validFrom?, validUntil?,
+                          minSpend?, reusable, usedAt?, usedBy?, note?
+  feedback/{fid}          kind: BUG|IDEA|OTHER|CRASH, text, stackHash?, screen, diagnostics{appVersion, android,
+                          device, locale, recentLog[]}, createdBy, createdAt,
+                          status: NEW|FILED|CLOSED, issueNumber?, issueUrl?, resolution?
+  history/{eid}           append-only events: added, bought, stock change, coupon used (undo, stats)
 ```
+- There is one household list; each store's list is a *view* computed from items, so lists can't drift apart.
+- Stock-driven needs are computed from `stock` and `storeRules`, never stored.
+- LEVEL stock uses the same numeric scale (Out 0, Low 1, Half 2, Full 3), so thresholds work identically.
+- Writes are field-level updates, `FieldValue.increment`, batches and transactions; no whole-document overwrites,
+  so concurrent edits from several phones merge safely.
+
+## Core rules (`domain/`)
+
+**Which items show on store S's list** (`ListRules`). S *covers* itself plus, for a STORE, the categories in
+`includes`. Item I shows when either:
+1. **Manually needed**: `I.need` is set and one of its stores (or `need.onlyStores`, for a one-off) is covered by S.
+2. **Stock-triggered**: I has a rule `(storeId, threshold)` covered by S and `stock.amount ≤ threshold`.
+   Detergent with `[(wholesale, 2), (supermarket, 0.5)]`: at 2 bottles only on wholesale, at 0 on both, and on
+   Shufersal since it covers supermarket.
+
+**Urgency** is a badge, not a sort key: *urgent* at or below the item's lowest threshold, *low* at or below any.
+
+**Order** (`StoreListBuilder`): the store's learned walking order. Each time an item goes into a cart, its
+position in that trip (0 first, 1 last) updates `walkOrder[itemId]` as a moving average (newest trip weighs
+0.3). Items with no position yet come first ("Not placed yet"); items in someone else's cart sink to the end;
+dragging a row sets its position by hand. Each store learns separately.
+
+**Sections:** *To buy*, *In cart* (this trip), *Not here* (marked out of stock at this store in the last 48 h).
+
+## Features
+
+### Household and identity
+1. First launch signs in anonymously and asks only for a name (shown as "in Dana's cart").
+2. **Create household**, or **Join** by scanning a QR code or opening a `shopsync://join?code=…` link.
+3. Household screen: invite (QR + share link, valid 24 h), members (remove stale devices), recovery code.
+4. A reinstall or new phone gets a new anonymous identity: scan an invite from any member again.
+5. **Recovery code**: one non-expiring invite, shown as text and QR ("keep this somewhere safe"); regenerating it
+   revokes the old one. Needed only if every phone is lost, since anonymous identities don't survive uninstalls.
+
+### Adding items
+- **Add item**: one field with autocomplete over the catalog (`ItemSearch`: exact, then prefix, then word prefix,
+  then most bought). An existing item adds in one tap with its remembered stores (editable, plus an "only this
+  time" toggle). A new item asks for stores, with recent stores suggested.
+- **Paste or share a list**: share text into the app or paste it. It splits on lines, commas and "ו"/"and", and
+  reads quantities ("2 milk", "חלב x2", "3 בקבוקי מים"). A preview shows each entry, matched to the catalog with
+  store chips; untick or fix, then add.
+- **From a recipe website**: share the link. The app reads the page's schema.org `Recipe` → `recipeIngredient`
+  markup (JSON-LD or microdata), which most recipe sites embed, Hebrew sites included. If a page has none, you
+  select text instead.
+- **From a cookbook photo** (physical pages: perspective, curl, glare, two columns, ingredients mixed with method):
+  1. Capture with the ML Kit Document Scanner, which corrects edges, perspective, skew, glare and shadows. It only
+     processes images, so language doesn't matter (ML Kit's text recognizer has no Hebrew and isn't used).
+     Multi-page capture handles page turns; gallery photos work too.
+  2. Drag a crop box over the ingredients column.
+  3. OCR with Tesseract, `heb+eng` tessdata_best models (~10 MB, downloaded on first use), single-block mode,
+     after grayscale and adaptive threshold.
+  4. Line picker: one checkbox per line. Lines with a quantity or unit are pre-ticked; headings ("לבצק",
+     "For the sauce") and method sentences aren't. Tap a line to fix it.
+  5. Ticked lines → `IngredientParser` → catalog match → the same preview as paste.
+  6. The UI says plainly that decorative fonts, handwriting and heavy niqqud reduce accuracy. Fallback for a page
+     that reads badly: copy the text with Google Lens and share it in.
+- **Ingredient parser**: strips quantities, fractions, units (כוס, כף, כפית, גרם, ק"ג, מ"ל, ליטר, חבילה, cup,
+  tbsp, tsp, g, kg, ml…) and descriptors ("קצוץ", "chopped"). In recipe previews, items with plenty of stock start
+  unticked ("you have this").
+
+### Shopping trips
+- **Implicit start**: opening a store's list creates nothing. The first tap starts a trip there, or joins the
+  household's active trip at that store.
+- **Tap = into cart**: the row moves to *In cart*, struck through; tap again to undo. No dialogs while shopping.
+  A trailing stepper adjusts the quantity (from `need.qty` or `defaultQty`). The screen stays on during a trip,
+  and a quick-add field at the top puts something you spot straight into the cart.
+- **Long-press menu**: *Out of stock here*, *Already bought* (skip the cart), *Edit item*. No swipe actions, to
+  avoid accidents with a phone in one hand.
+- **Done shopping** (bottom bar, "Done shopping · n items") opens one sheet:
+  1. Coupons for this store, if any (see Coupons).
+  2. Cart items: quantity steppers for counted items, "Full" preset for level items, and a "still need more" toggle.
+  3. **Confirm**: one batch clears `need`, increments stock, updates `lastBought*`, `purchaseCount` and
+     `walkOrder`, removes this trip's `inCart` marks, writes history and closes the trip. An undo snackbar
+     reverts it from the history deltas.
+
+  Unticked items simply stay on the list. *Discard trip* empties the cart and changes nothing else.
+- **Out of stock here**: the item moves to *Not here*, stays on the household list, and the finish sheet skips
+  it. Other stores' lists show "Shufersal was out · yesterday". The mark lapses after 48 h (computed, no cleanup
+  job) or when the item is bought anywhere.
+- **Forgotten trips**: an active trip with no activity for 3 h shows a banner to anyone opening the app: "Finish
+  your trip at Shufersal?" (Confirm / Discard). An optional ongoing notification has a *Finish* action.
+
+### Several shoppers at once
+Every screen is driven by Firestore listeners, so changes reach the other phones in about a second. Offline
+changes queue and merge on reconnect.
+- **Same store**: one shared trip. Each cart entry is its own document, so simultaneous taps never conflict. Rows
+  show who added them; the header shows "Shopping with Dana" (seen in the last 10 min). Anyone can tap *Done
+  shopping*, which closes the trip for everyone ("Dana finished the trip").
+- **Different stores**: separate trips. Cart writes also set the item's `inCart[tripId]`, in the same batch, so any
+  list shows "In Dana's cart · Wholesale" without extra queries. You can still grab it, and it's then in both carts.
+  Each finish touches only its own trip; buying twice counts twice. A transaction on cart-add tells the second
+  shopper "Dana just added this at Wholesale".
+- **Shopping now strip** (Home and the top of every store list): one chip per active trip ("Dana @ Wholesale · 5
+  in cart"). Tap to see that cart live, read-only, or to add an item to *their* store's list, where it shows as new.
+
+### Stock
+- **Pantry screen**: tracked items with −/+ steppers, closest to a threshold first. Dropping below a threshold puts
+  the item on the matching lists immediately (computed).
+- **Scan at home** (scan button on Home): a known barcode opens *Used one* (−step), *Ran out* (0 / Out) and *Add to
+  list*. An unknown one asks once which item it is (search or create) and remembers it.
+- Stock only rises on trip confirm or a manual pantry edit, never while items sit in a cart.
+
+### Coupons
+- **Coupons screen**: title, stores or categories (a "supermarket" coupon shows at Shufersal), and the code, usually
+  text, shown large with a copy button. Optional: barcode (scanned or typed), validity dates, minimum spend,
+  linked items, single-use or reusable.
+- **While shopping**: a banner on the store's list ("2 coupons for this store"), a tag icon on linked items, and a
+  coupon step at the start of the finish sheet. Tapping a coupon shows it full screen at maximum brightness for the
+  cashier. Single-use coupons get a *Used* checkbox, pre-ticked if shown during checkout.
+- **Expiry**: a badge on Home and the store chip within 7 days of expiry. Expired and used coupons move to *Past*,
+  kept as templates.
+
+### Arrival reminder
+- Opt-in per store: Stores → *Remind me here* → pin on a map or *I'm here now*.
+- On-device geofencing; the app never sends the user's position anywhere. Only the store's pinned spot syncs, since
+  it describes the store, not a person.
+- Fires after 2 minutes within ~150 m, so driving past doesn't count: "Shufersal: 7 items, 2 coupons" → opens that
+  list. Skipped when a trip is already active there or nothing applies.
+- Needs Android's "Allow all the time" location permission; the app explains why first and works fully without it.
+
+### Feedback and crash reports → GitHub issues
+No GitHub token ships in the APK (it could be extracted). Firestore is the outbox; a GitHub Action files issues.
+- **Send feedback** (overflow menu, every screen): Bug / Idea / Other, text, and an expandable *Included info*
+  (app version, Android version, device, language, screen, the last ~50 log lines without item names). The user sees
+  exactly what's sent. Works offline.
+- **Crashes**: an uncaught-exception handler saves the stack trace; the next launch sends it as kind CRASH with a
+  hash of the top frames. One issue per crash signature; repeats add a "+1, version x.y" comment. (Crashlytics would
+  need the paid plan to reach GitHub.)
+- **`feedback-to-issues.yml`** (every 30 min and on demand) runs `tools/feedback-sync` with a service-account key:
+  files NEW reports as issues (labels `from-app` plus `bug`/`enhancement`/`crash`; the document id in the body makes
+  retries idempotent), marks them FILED with the issue number, and marks them CLOSED with a resolution once the
+  issue closes. It reads all households' feedback with a collection-group query.
+- **Privacy**: the repo is public, so issues show the reporter as "household member" plus a short hashed id, never
+  a name, household name or list contents.
+- **My feedback** (Settings): each report's status (Sent → Filed #12 → Closed).
+- Issues labeled `from-app` are the queue for review and fixes in later sessions.
+
+### Releases, updates and backup
+- **Release workflow**: a `vX.Y.Z` tag builds a signed APK, attaches it to a GitHub Release, and generates notes from
+  merged PR titles and commits since the last tag.
+- **Update check**: on launch (at most daily), the app compares its version with the latest release via the GitHub
+  API, shows the notes, and downloads the APK on request. After an update, *What's new* shows once.
+- **Export / import** (Settings): the whole household as one JSON file via the system file picker; import restores
+  it into a new, empty household.
+
+## Screens
+| Screen | Contents |
+|---|---|
+| Onboarding | Name; create household or join (scan/link) |
+| Home | Store tiles with item counts and coupon badges (last-used first), *All items*, Shopping now strip, scan button, forgotten-trip banner |
+| Store list | Sections *To buy* / *In cart* / *Not here*, coupon banner, quick add, *Done shopping* bar, finish sheet |
+| Add item | Autocomplete, store chips, quantity and note; paste/share and recipe import previews |
+| Item detail | Name, unit, stores with optional thresholds ("always" or "when ≤ N"), stock mode and amount, barcodes, history |
+| Pantry | Tracked items with steppers |
+| Stores | Create, rename, reorder, archive; category or store; covered categories; location reminder |
+| Coupons | By store; add/edit; full-screen display; *Past* |
+| Household | Members, invite QR, recovery code, leave |
+| Settings | My feedback, export/import, updates, about |
+
+## Security rules
+- Read/write `households/{hid}/**` only if `request.auth.uid` is in that household's `memberIds`.
+- Join: a user may add only their own uid to `memberIds`, in a batch whose invite (checked with `get`/`getAfter`)
+  exists, belongs to this household and hasn't expired.
+- Feedback: members may only *create*, with their own uid, text ≤ 4000 chars, at most one per minute (via
+  `users/{uid}.lastFeedbackAt`). Only the sync service account updates it.
+- Tested with `@firebase/rules-unit-testing` against the emulator in CI.
+- Recommended: Firebase App Check (Play Integrity), so only the real app can reach the projects.
 
 ## Milestones
-Ordered so the household can start using it (and sending feedback) as early as possible.
-1. ✅ Scaffold project, Gradle catalog, Hilt, Compose theme, CI workflow building debug APK, core list rules.
-2. **Foundation**: dev/prod Firebase projects, anonymous auth, household create/join/invites/recovery code,
-   security rules + emulator tests, crash capture to a local file.
-3. **Lists**: stores manager, item catalog, add item with autocomplete, paste/share import, store list view.
-4. **Trips**: cart, shared same-store trips, concurrent trips with `inCart` mirror, Shopping-now strip,
-   "not available here", learned aisle order, finish-trip summary, undo.
-5. **Release + feedback** (first version for daily use): signed release workflow with generated notes, update
-   check + What's new, feedback sheet, crash/feedback → GitHub issues sync, "My feedback".
-6. **Stock**: tracking (count or levels), threshold rules, pantry screen, badges, scan-at-home barcodes; trip
-   confirm updates stock.
-7. **Coupons + arrival reminders**: coupon CRUD and checkout display, store banner, finish-sheet step, expiry
-   badges; opt-in geofenced store reminders.
-8. **Recipes + backup + polish**: recipe import from links and cookbook photos (document scanner + OCR), export/import, history screen,
-   offline indicator, home-screen shortcut per store.
+Ordered so the household can start using the app, and reporting problems, as early as possible.
 
-## One-time setup the user must do
-- Create two Firebase projects (dev and prod). In each: add the Android app (package name
-  `io.github.lumberwizard.shopsync`), enable Anonymous sign-in and Firestore, download `google-services.json`;
-  deploy rules (`firebase deploy --only firestore`) to both.
-- For feedback: create a Firebase service-account key (Firestore access) and save it as GitHub secret
-  `FIREBASE_SA_JSON`; create labels `from-app`, `bug`, `enhancement`, `crash` (the workflow creates them if missing).
-  (GitHub disables scheduled workflows after 60 days with no repo activity on public repos. Re-enable if so.)
-- Recommended: enable Firebase App Check (Play Integrity) so only the real app can talk to the project.
-- GitHub secrets: `GOOGLE_SERVICES_JSON_DEV`, `GOOGLE_SERVICES_JSON_PROD`, and the signing keystore + passwords.
+1. ✅ **Scaffold**: Gradle project, CI, linters and static analysis, `domain` list rules, search and name matching.
+2. **Foundation**: dev/prod Firebase wiring, anonymous auth, household create/join, invites, recovery code, rules
+   with emulator tests, crash capture to a local file.
+3. **Lists**: stores manager, item catalog, add item, paste/share import, store list.
+4. **Trips**: cart, shared and concurrent trips with `inCart` marks, Shopping now strip, *Not here*, learned order,
+   finish sheet, undo, forgotten trips.
+5. **Release + feedback** (first version for daily use): release workflow, update check, What's new, feedback,
+   crash and feedback sync to issues, My feedback.
+6. **Stock**: tracking, thresholds, pantry, badges, scan at home; confirm updates stock.
+7. **Coupons + arrival reminders**.
+8. **Recipes, backup, polish**: recipe import (links and cookbook photos), export/import, history screen, offline
+   indicator, per-store home-screen shortcuts.
+
+## One-time setup (by the owner)
+1. Two Firebase projects (dev, prod). In each: add the Android app `io.github.lumberwizard.shopsync`, enable
+   Anonymous sign-in and Firestore, download `google-services.json`, deploy the rules
+   (`firebase deploy --only firestore`).
+2. GitHub secrets: `GOOGLE_SERVICES_JSON_DEV`, `GOOGLE_SERVICES_JSON_PROD`, the signing keystore and its passwords,
+   and `FIREBASE_SA_JSON` (a service-account key for the prod project, for feedback sync).
+3. GitHub disables scheduled workflows after 60 days without repository activity; re-enable
+   `feedback-to-issues` if that happens.
 
 ## Verification
-- Unit tests (JVM): `ListRules` (manual vs stock-driven, includes expansion, thresholds, LEVEL mode),
-  trip-finish batch builder (stock deltas, "still need more", undo inverse, only own trip's `inCart` removed),
-  coupon applicability (store `includes` expansion, validity window, used/reusable), search ranking incl. Hebrew normalization,
-  list/ingredient parsers (Hebrew + English quantities and units), ingredient-line detection (headings and
-  method sentences rejected), walk-order averaging and sort,
-  "not available" expiry, crash stack hashing.
-- Compose UI tests (Robolectric) for store list → cart → finish sheet, in LTR and RTL.
-- Security-rules tests against the Firestore emulator (member vs non-member, join with valid/expired/foreign invite).
-- Feedback sync script: unit-tested against the Firestore emulator with a mocked GitHub API (create, dedupe on
-  retry, close-sync). E2E: send feedback from the app, run the workflow manually, and confirm the issue appears and
-  the app shows "Filed #N".
-- CI: `./gradlew testDebugUnitTest lintDebug assembleDebug` on every push; APK downloadable as artifact.
-- Manual E2E on two phones: create household on A, join via QR on B, add item on A → appears on B live;
-  go offline on B, add items to cart, reconnect → syncs; A and B shop the same store → shared cart; finish trip
-  → stock of tracked items increases and items leave the list; undo restores; A at wholesale and B at supermarket
-  concurrently → each sees the other's cart in the strip and "In A's cart" tags live, both finish independently;
-  a supermarket coupon shows as a banner at Shufersal and in the finish sheet, and is marked used; detergent stock 3→2→0 shows on wholesale then supermarket list;
-  mark an item "out here" at Shufersal → the other phone shows it, and it's gone 48 h later; scan an empty
-  package at home → stock drops; walk the same store twice → list order follows the path; arrive at a pinned
-  store → notification within a few minutes; share a recipe link → sensible ingredient list; photograph a two-column Hebrew cookbook page, with and without
-  niqqud → ingredient lines pre-ticked and matched to existing items.
+**Automated (CI, every push):** the linters and static analysis above, then tests and `assembleDebug`:
+- `domain` unit tests: list membership (manual, stock-triggered, covered categories, one-off stores, levels),
+  urgency, walking order and its averaging, sections and *Not here* expiry, search ranking and Hebrew
+  normalization. Later milestones add the finish-sheet batch builder and its undo, coupon applicability, the
+  list, ingredient and ingredient-line parsers, and crash signatures.
+- Compose UI tests (Robolectric) for store list → cart → finish, in LTR and RTL.
+- Security rules tests (members vs others; valid, expired and foreign invites; feedback limits).
+- Feedback sync tests against the emulator with a mocked GitHub API (filing, retry deduplication, close sync).
 
-## Decisions taken (from Q&A)
-Firebase · anonymous device identity + QR invites (+ recovery code) · per-item stock mode (count or levels) ·
-stores can cover categories · shared shopping-trip carts that update stock on finish · live multi-shopper
-(same and different stores) · store-scoped coupons with in-store reminders · in-app feedback filed as GitHub
-issues by a scheduled Action (no token in the app) · GitHub APK releases ·
-English + Hebrew RTL · no push for now · no pack sizes (stores sell several) · no staple-interval guessing
-(stock tracking covers it) · no item groups · arrival reminders keep location on the phone.
+**Manual, on two phones, as each milestone lands:**
+- Create a household on A, join on B with the QR code; an item added on A appears on B.
+- B offline adds to its cart, reconnects, and A sees it. A and B at one store share a cart; A finishes and B's
+  screen clears.
+- A at wholesale and B at the supermarket: each sees the other in the strip and "In A's cart" tags; both finish
+  independently.
+- Detergent stock 3 → 2 → 0 appears on wholesale, then on the supermarket list too; confirming a trip raises
+  stock; undo restores it.
+- *Out of stock here* shows on the other phone and lapses after 48 h; walking a store twice reorders its list.
+- Scanning an empty package lowers stock; arriving at a pinned store notifies within a few minutes.
+- A supermarket coupon appears at Shufersal and in the finish sheet and is marked used.
+- A recipe link and a two-column Hebrew cookbook photo (with and without niqqud) give sensible ingredient lists.
+- Feedback sent from the app becomes an issue, and the app shows "Filed #N".

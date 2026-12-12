@@ -12,6 +12,19 @@ The full design is in [docs/PLAN.md](docs/PLAN.md).
   (including Hebrew), autocomplete. Unit tested, no Android dependency.
 - `app/`: the Android app (Jetpack Compose, Material 3, Hilt).
 
+## Code quality
+Every push runs ktlint (via Spotless), detekt with the Compose rules, Android Lint with all checks and warnings as
+errors, Kotlin warnings as errors, and actionlint on the workflows. Formatting settings live in `.editorconfig`,
+detekt overrides in `config/detekt/detekt.yml`.
+
+```bash
+./gradlew spotlessApply
+```
+
+```bash
+./gradlew check :domain:detektMain :domain:detektTest :app:detektMain
+```
+
 ## Building
 CI (GitHub Actions) runs the tests and lint and builds a debug APK on every push. You can download the APK from
 the run's artifacts.
@@ -23,5 +36,5 @@ Locally, with the Android SDK installed:
 ```
 
 ## Status
-Milestone 1 (scaffold, CI, core list rules) is done. Firebase sync and household setup come next, which needs a
-Firebase project (see "One-time setup" in the plan).
+Milestone 1 (scaffold, CI, static analysis, core list rules) is done. Household setup and Firebase sync come next;
+they need two Firebase projects (see "One-time setup" in the plan).

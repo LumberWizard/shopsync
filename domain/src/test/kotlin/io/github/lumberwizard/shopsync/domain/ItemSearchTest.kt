@@ -12,13 +12,14 @@ class ItemSearchTest {
     }
 
     @Test fun `ranks exact, then prefix, then word prefix, then by purchase count`() {
-        val items = listOf(
-            Item("1", "Tomato paste", purchaseCount = 1),
-            Item("2", "Cherry tomatoes", purchaseCount = 9),
-            Item("3", "Tomatoes", purchaseCount = 2),
-            Item("4", "Tomato", purchaseCount = 0),
-            Item("5", "Potatoes", purchaseCount = 50),
-        )
+        val items =
+            listOf(
+                Item("1", "Tomato paste", purchaseCount = 1),
+                Item("2", "Cherry tomatoes", purchaseCount = 9),
+                Item("3", "Tomatoes", purchaseCount = 2),
+                Item("4", "Tomato", purchaseCount = 0),
+                Item("5", "Potatoes", purchaseCount = 50),
+            )
         assertEquals(listOf("4", "3", "1", "2"), ItemSearch.search(items, "tomato").map { it.id })
     }
 

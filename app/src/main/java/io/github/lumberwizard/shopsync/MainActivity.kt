@@ -15,7 +15,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ShopSyncTheme {
-                HomeScreen()
+                // Household setup is wired up in milestone 2.
+                HomeScreen(onCreateHousehold = {}, onJoinHousehold = {})
             }
         }
     }

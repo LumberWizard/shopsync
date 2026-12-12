@@ -20,6 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Lint workflow files
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -27,8 +32,15 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Test, lint and build debug APK
-        run: ./gradlew :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      # One run so every tool reports, even when an earlier one fails:
+      # ktlint (spotlessCheck), detekt with and without type resolution, Android Lint, unit tests, debug APK.
+      - name: Check and build
+        run: >-
+          ./gradlew --continue
+          check
+          :domain:detektMain :domain:detektTest :app:detektMain
+          :app:lintDebug
+          :app:assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v6
@@ -43,6 +55,7 @@ jobs:
         with:
           name: reports
           path: |
+            build/reports/
             app/build/reports/
             domain/build/reports/
           if-no-files-found: ignore

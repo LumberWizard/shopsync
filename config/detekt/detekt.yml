@@ -1,0 +1,23 @@
+# Overrides on top of detekt's default configuration (buildUponDefaultConfig = true).
+
+naming:
+  FunctionNaming:
+    # Composables are PascalCase by convention.
+    ignoreAnnotated: ['Composable']
+  TopLevelPropertyNaming:
+    # Compose colors and other top-level constants: `Green`, `LightColors`.
+    constantPattern: '[A-Z][_A-Za-z0-9]*'
+
+complexity:
+  LongParameterList:
+    # Composables take many optional parameters by design.
+    ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    # Enum constants such as Level.HALF(2.0) name their own values.
+    ignoreEnums: true
+    excludes: ['**/test/**', '**/ui/theme/**']
+  UnusedPrivateFunction:
+    # @Preview functions are used by the IDE.
+    ignoreAnnotated: ['Preview']

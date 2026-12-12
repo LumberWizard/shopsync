@@ -9,6 +9,8 @@ data class Store(
     val includes: Set<String> = emptySet(),
     val sortOrder: Int = 0,
     val archived: Boolean = false,
+    /** Learned walking order: item id → position in a trip, 0 (first) to 1 (last). */
+    val walkOrder: Map<String, Double> = emptyMap(),
 ) {
     enum class Kind { CATEGORY, STORE }
 }
@@ -32,8 +34,14 @@ data class Stock(
     enum class Mode { COUNT, LEVEL }
 
     /** Coarse stock levels, mapped onto one numeric scale so thresholds work the same for both modes. */
-    enum class Level(val value: Double) {
-        OUT(0.0), LOW(1.0), HALF(2.0), FULL(3.0);
+    enum class Level(
+        val value: Double,
+    ) {
+        OUT(0.0),
+        LOW(1.0),
+        HALF(2.0),
+        FULL(3.0),
+        ;
 
         companion object {
             fun nearest(amount: Double): Level = entries.minBy { kotlin.math.abs(it.value - amount) }
@@ -59,6 +67,12 @@ data class CartMark(
     val atMillis: Long = 0,
 )
 
+/** Someone found the item out of stock at a store. */
+data class UnavailableMark(
+    val by: String,
+    val atMillis: Long,
+)
+
 data class Item(
     val id: String,
     val name: String,
@@ -71,6 +85,8 @@ data class Item(
     /** Null when not manually added to the list. */
     val need: Need? = null,
     val inCart: Map<String, CartMark> = emptyMap(),
+    /** Store id → when it was found out of stock there. */
+    val unavailableAt: Map<String, UnavailableMark> = emptyMap(),
     val purchaseCount: Int = 0,
     val lastBoughtAtMillis: Long? = null,
 )
