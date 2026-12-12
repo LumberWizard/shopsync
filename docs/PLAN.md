@@ -12,7 +12,7 @@ wholesale when low, supermarket too when nearly out). Sync across household devi
 - Backend: **Firebase** — Cloud Firestore (realtime sync + built-in offline cache, free Spark tier is ample for a household) and Firebase Auth
 - Auth: Firebase **anonymous auth** (no account, no email/password); household join via QR code / share link
 - QR scanning: Google Play services code scanner (no camera permission needed); QR generation with ZXing core
-- On-device only: Tesseract4Android (Hebrew + English OCR), Play services geofencing, jsoup for recipe pages
+- On-device only: ML Kit Document Scanner (photo capture and cleanup only), Tesseract4Android (Hebrew + English OCR), Play services geofencing, jsoup for recipe pages
 - minSdk 26, targetSdk latest; Gradle version catalog
 - Build/CI: GitHub Actions (this container has no Android SDK) — unit tests, lint, debug APK artifact; signed release APK on tag
 - Distribution: sideloaded APK attached to GitHub Releases; in-app "update available" check against the
@@ -167,12 +167,26 @@ All on the phone; no server and no paid API.
 - **From a website**: share the recipe page's link into ShopSync. The app downloads the page and reads the
   standard recipe markup most recipe sites embed (schema.org `Recipe` → `recipeIngredient`, in JSON-LD or
   microdata), Hebrew sites included. If a page has none, it falls back to letting you select text.
-- **From a photo** (e.g. a cookbook page): on-device OCR with Tesseract (Tesseract4Android, Apache-2.0) and its
-  Hebrew + English models. Google's ML Kit text recognition doesn't support Hebrew, so it isn't an option here.
-  The models (`heb`, `eng` from tessdata_fast, a few MB) download on first use instead of bloating the APK. A crop
-  step before OCR keeps it to the ingredients block. Expect mistakes on stylized fonts or text with niqqud; the
-  preview fixes those.
-- **Fallback that needs nothing**: copy the text with Google Lens or the phone's own text selection and share it
+- **From a cookbook photo** (physical pages: perspective, page curl, glare, two-column layouts, ingredients mixed
+  with method text, Hebrew with or without niqqud):
+  1. **Capture** with the ML Kit Document Scanner (`play-services-mlkit-document-scanner`): no camera permission,
+     edge detection, perspective correction, deskewing and glare/shadow cleanup. It only processes the image, so
+     language doesn't matter (ML Kit's *text recognizer* has no Hebrew, so it isn't used). Multi-page capture covers
+     recipes that span a page turn; picking an existing photo from the gallery also works.
+  2. **Mark the ingredients area**: a crop box over the cleaned page, dragged to the ingredients column, keeping
+     out method text and the other column.
+  3. **OCR** with Tesseract (Tesseract4Android, Apache-2.0), `heb+eng` models from tessdata_best (more accurate
+     than `fast` on printed books, about 10 MB total), downloaded on first use with progress and cached. Page
+     segmentation "single block", after light preprocessing (grayscale, adaptive threshold).
+  4. **Line picker**: one checkbox per recognized line, RTL-aware. Lines that look like ingredients (start or end
+     with a quantity or a unit from the parser's lexicon) are pre-ticked; headings ("לבצק", "For the sauce") and
+     method sentences start unticked. Tap a line to fix its text.
+  5. **Parse and match**: ticked lines → `IngredientParser` → `ItemSearch`. `NameKey` already strips niqqud and
+     folds final letters, so vowelized cookbook text matches plain catalog names. Then the same add preview as
+     paste import, with "you have this" items unticked.
+  6. **Expectations stated in the UI**: good on clean printed text; decorative fonts, handwriting and heavy niqqud
+     lower accuracy, hence the editable line picker.
+- **Fallback that needs nothing** (for a page that reads badly): copy the text with Google Lens or the phone's own text selection and share it
   in, which uses the paste flow above.
 - **Ingredient parser** (`domain/IngredientParser.kt`, unit-tested): strips quantities, fractions and units
   (Hebrew and English lexicon: כוס, כף, כפית, גרם, ק"ג, מ"ל, ליטר, חבילה, cup, tbsp, tsp, g, kg, ml…) and
@@ -277,7 +291,7 @@ Ordered so the household can start using it (and sending feedback) as early as p
    confirm updates stock.
 7. **Coupons + arrival reminders**: coupon CRUD and checkout display, store banner, finish-sheet step, expiry
    badges; opt-in geofenced store reminders.
-8. **Recipes + backup + polish**: recipe import from links and photos (OCR), export/import, history screen,
+8. **Recipes + backup + polish**: recipe import from links and cookbook photos (document scanner + OCR), export/import, history screen,
    offline indicator, home-screen shortcut per store.
 
 ## One-time setup the user must do
@@ -294,7 +308,8 @@ Ordered so the household can start using it (and sending feedback) as early as p
 - Unit tests (JVM): `ListRules` (manual vs stock-driven, includes expansion, thresholds, LEVEL mode),
   trip-finish batch builder (stock deltas, "still need more", undo inverse, only own trip's `inCart` removed),
   coupon applicability (store `includes` expansion, validity window, used/reusable), search ranking incl. Hebrew normalization,
-  list/ingredient parsers (Hebrew + English quantities and units), walk-order averaging and sort,
+  list/ingredient parsers (Hebrew + English quantities and units), ingredient-line detection (headings and
+  method sentences rejected), walk-order averaging and sort,
   "not available" expiry, crash stack hashing.
 - Compose UI tests (Robolectric) for store list → cart → finish sheet, in LTR and RTL.
 - Security-rules tests against the Firestore emulator (member vs non-member, join with valid/expired/foreign invite).
@@ -309,7 +324,8 @@ Ordered so the household can start using it (and sending feedback) as early as p
   a supermarket coupon shows as a banner at Shufersal and in the finish sheet, and is marked used; detergent stock 3→2→0 shows on wholesale then supermarket list;
   mark an item "out here" at Shufersal → the other phone shows it, and it's gone 48 h later; scan an empty
   package at home → stock drops; walk the same store twice → list order follows the path; arrive at a pinned
-  store → notification within a few minutes; share a recipe link and a cookbook photo → sensible ingredient list.
+  store → notification within a few minutes; share a recipe link → sensible ingredient list; photograph a two-column Hebrew cookbook page, with and without
+  niqqud → ingredient lines pre-ticked and matched to existing items.
 
 ## Decisions taken (from Q&A)
 Firebase · anonymous device identity + QR invites (+ recovery code) · per-item stock mode (count or levels) ·
