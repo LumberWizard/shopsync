@@ -36,5 +36,6 @@ Locally, with the Android SDK installed:
 ```
 
 ## Status
-Milestone 1 (scaffold, CI, static analysis, core list rules) is done. Household setup and Firebase sync come next;
-they need two Firebase projects (see "One-time setup" in the plan).
+Milestone 1 (scaffold, CI, static analysis, core list rules) is done. Milestone 2 (anonymous sign-in, creating and
+joining a household, invites, recovery code, security rules) is built; it reaches Firebase once the secrets in
+[docs/SETUP.md](docs/SETUP.md) are added. Store lists come next.
