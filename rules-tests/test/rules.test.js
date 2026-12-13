@@ -5,10 +5,12 @@ import {
   Timestamp,
   arrayUnion,
   collection,
+  deleteDoc,
   deleteField,
   doc,
   getDoc,
   getDocs,
+  increment,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -131,6 +133,7 @@ describe('reading', () => {
     await assertSucceeds(getDoc(doc(as('alice'), 'households', HID)));
     await assertSucceeds(setDoc(doc(as('alice'), 'households', HID, 'items', 'milk'), { name: 'Milk' }));
     await assertSucceeds(getDocs(collection(as('alice'), 'households', HID, 'items')));
+    await assertSucceeds(setDoc(doc(as('alice'), 'households', HID, 'trips', 't1'), { storeId: 's' }));
   });
 
   test('others read nothing of it', async () => {
@@ -275,5 +278,60 @@ describe('users', () => {
     await assertFails(setDoc(doc(as('bob'), 'users', 'bob'), { displayName: '' }));
     await assertFails(setDoc(doc(as('bob'), 'users', 'bob'), { displayName: 'x'.repeat(41) }));
     await assertFails(setDoc(doc(as('bob'), 'users', 'bob'), { displayName: 'Bob', admin: true }));
+  });
+});
+
+describe('stores and items', () => {
+  const store = (db, id, data) => setDoc(doc(db, 'households', HID, 'stores', id), data);
+  const item = (db, id) => doc(db, 'households', HID, 'items', id);
+  const milk = {
+    name: 'חלב',
+    nameKey: 'חלב',
+    storeRules: [{ storeId: 'sup' }],
+    need: { qty: 2, addedBy: 'alice', addedAt: 1 },
+    purchaseCount: 0,
+    createdAt: 1,
+  };
+
+  test('members add stores and categories with valid names', async () => {
+    const db = as('alice');
+    await assertSucceeds(store(db, 'sup', { name: 'סופרמרקט', kind: 'CATEGORY', includes: [], sortOrder: 0, archived: false, starter: 'supermarket' }));
+    await assertSucceeds(store(db, 'shu', { name: 'Shufersal', kind: 'STORE', includes: ['sup'], sortOrder: 1 }));
+    await assertFails(store(db, 'x', { name: '', kind: 'CATEGORY' }));
+    await assertFails(store(db, 'x', { name: 'a'.repeat(41), kind: 'CATEGORY' }));
+    await assertFails(store(db, 'x', { name: 'Shop', kind: 'SHOP' }));
+    await assertFails(store(db, 'x', { name: 'Shop', kind: 'STORE', owner: 'alice' }));
+    await assertFails(store(as('mallory'), 'x', { name: 'Shop', kind: 'STORE' }));
+  });
+
+  test('members add items with bounded text and known fields only', async () => {
+    const db = as('alice');
+    await assertSucceeds(setDoc(item(db, 'milk'), milk));
+    await assertSucceeds(setDoc(item(db, 'long'), { ...milk, name: 'א'.repeat(80), note: 'ב'.repeat(200) }));
+    await assertFails(setDoc(item(db, 'x'), { ...milk, name: 'א'.repeat(81) }));
+    await assertFails(setDoc(item(db, 'x'), { ...milk, note: 'x'.repeat(201) }));
+    await assertFails(setDoc(item(db, 'x'), { ...milk, price: 3 }));
+    await assertFails(setDoc(item(db, 'x'), { ...milk, need: 'yes' }));
+    await assertFails(setDoc(item(db, 'x'), { ...milk, purchaseCount: 50 }));
+    await assertFails(setDoc(item(as('mallory'), 'x'), milk));
+  });
+
+  test('checking off counts one purchase, and undo takes it back', async () => {
+    const db = as('alice');
+    await assertSucceeds(setDoc(item(db, 'milk'), milk));
+    const bought = { need: deleteField(), purchaseCount: increment(1), lastBoughtAt: 5, lastBoughtStore: 'sup' };
+    await assertSucceeds(updateDoc(item(db, 'milk'), bought));
+    await assertSucceeds(updateDoc(item(db, 'milk'), { need: milk.need, purchaseCount: increment(-1), lastBoughtAt: deleteField(), lastBoughtStore: deleteField() }));
+    await assertFails(updateDoc(item(db, 'milk'), { purchaseCount: increment(5) }));
+    await assertFails(updateDoc(item(db, 'milk'), { purchaseCount: 40 }));
+  });
+
+  test('members edit and delete; others cannot touch them', async () => {
+    const db = as('alice');
+    await assertSucceeds(setDoc(item(db, 'milk'), milk));
+    await assertSucceeds(updateDoc(item(db, 'milk'), { name: 'Milk', unit: 'l', storeRules: [] }));
+    await assertFails(updateDoc(item(as('mallory'), 'milk'), { name: 'Mine' }));
+    await assertFails(getDoc(item(as('mallory'), 'milk')));
+    await assertSucceeds(deleteDoc(item(db, 'milk')));
   });
 });

@@ -83,7 +83,7 @@ private fun Household.toWeb() =
     WebHousehold(id, name, members.map { WebMember(it.uid, it.name) }.toTypedArray(), recoveryCode)
 
 /** Firestore web document data → a map the shared schema reads: Timestamps become epoch millis. */
-private fun documentMap(data: Any?): Map<String, Any?>? {
+internal fun documentMap(data: Any?): Map<String, Any?>? {
     if (data == null || jsTypeOf(data) == "undefined") return null
     @Suppress("UNCHECKED_CAST")
     return convert(data) as? Map<String, Any?>

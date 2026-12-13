@@ -11,6 +11,10 @@ data class Store(
     val archived: Boolean = false,
     /** Learned walking order: item id → position in a trip, 0 (first) to 1 (last). */
     val walkOrder: Map<String, Double> = emptyMap(),
+    /** When something was last bought here; Home shows recently used stores first. */
+    val lastUsedAtMillis: Long? = null,
+    /** The starter category this was added as (see StarterStores), if any. */
+    val starter: String? = null,
 ) {
     enum class Kind { CATEGORY, STORE }
 }
@@ -89,4 +93,5 @@ data class Item(
     val unavailableAt: Map<String, UnavailableMark> = emptyMap(),
     val purchaseCount: Int = 0,
     val lastBoughtAtMillis: Long? = null,
+    val lastBoughtStore: String? = null,
 )

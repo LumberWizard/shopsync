@@ -120,8 +120,55 @@ service cloud.firestore {
       // Everything inside a household (stores, items, trips, coupons, …) is for its members only.
       // `{collection}` is required: in rules v2 a bare `{document=**}` also matches zero segments, i.e. the
       // household document itself, which would let members bypass the update rules above.
+      // Stores and items are written only through their own rules below, which check their shape.
       match /{collection}/{document=**} {
-        allow read, write: if isMemberOf(hid);
+        allow read: if isMemberOf(hid);
+        allow write: if isMemberOf(hid) && !(collection in ['stores', 'items']);
+      }
+
+      // Times in stores and items are epoch milliseconds (numbers), written by the apps.
+      match /stores/{storeId} {
+        function validStore(data) {
+          return data.keys().hasOnly(['name', 'kind', 'includes', 'sortOrder', 'archived', 'walkOrder',
+              'lastUsedAt', 'starter', 'createdAt', 'color', 'icon', 'location'])
+            && validName(data.name, 40)
+            && data.get('kind', 'CATEGORY') in ['CATEGORY', 'STORE']
+            && data.get('includes', []) is list
+            && data.get('archived', false) is bool
+            && data.get('sortOrder', 0) is number;
+        }
+
+        allow create, update: if isMemberOf(hid) && validStore(request.resource.data);
+        allow delete: if isMemberOf(hid);
+      }
+
+      match /items/{itemId} {
+        function optionalText(data, field, maxLength) {
+          return !(field in data) || (data[field] is string && data[field].size() <= maxLength);
+        }
+
+        function validItem(data) {
+          return data.keys().hasOnly(['name', 'nameKey', 'unit', 'defaultQty', 'note', 'barcodes', 'storeRules',
+              'stock', 'need', 'inCart', 'unavailableAt', 'purchaseCount', 'lastBoughtAt', 'lastBoughtStore',
+              'createdAt'])
+            && validName(data.name, 80)
+            && optionalText(data, 'nameKey', 80)
+            && optionalText(data, 'unit', 20)
+            && optionalText(data, 'note', 200)
+            && data.get('storeRules', []) is list
+            && data.get('need', {}) is map
+            && data.get('purchaseCount', 0) is number;
+        }
+
+        // A purchase is counted one at a time (a check-off, or its undo), never rewritten wholesale.
+        function countStep() {
+          return math.abs(request.resource.data.get('purchaseCount', 0) - resource.data.get('purchaseCount', 0)) <= 1;
+        }
+
+        allow create: if isMemberOf(hid) && validItem(request.resource.data)
+          && request.resource.data.get('purchaseCount', 0) == 0;
+        allow update: if isMemberOf(hid) && validItem(request.resource.data) && countStep();
+        allow delete: if isMemberOf(hid);
       }
     }
   }

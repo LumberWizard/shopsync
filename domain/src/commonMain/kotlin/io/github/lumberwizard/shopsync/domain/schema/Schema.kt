@@ -57,3 +57,78 @@ object Limits {
     /** Invites last 24 hours; the rules allow up to 25 to absorb clock differences. */
     const val INVITE_LIFETIME_MILLIS: Int = 24 * 60 * 60 * 1000
 }
+
+/** Subcollections of `households/{hid}`. */
+@JsExport
+object HouseholdCollections {
+    const val STORES: String = "stores"
+    const val ITEMS: String = "items"
+}
+
+/** `households/{hid}/stores/{sid}`: a store or a category. Times are epoch milliseconds. */
+@JsExport
+object StoreFields {
+    const val NAME: String = "name"
+
+    /** `CATEGORY` or `STORE`. */
+    const val KIND: String = "kind"
+
+    /** For a store: the ids of the categories it also covers. */
+    const val INCLUDES: String = "includes"
+    const val SORT_ORDER: String = "sortOrder"
+    const val ARCHIVED: String = "archived"
+
+    /** Item id → position along the store, 0 to 1 (learned from carts, milestone 4). */
+    const val WALK_ORDER: String = "walkOrder"
+    const val LAST_USED_AT: String = "lastUsedAt"
+
+    /** Which starter category this came from, so the starter set isn't added twice. */
+    const val STARTER: String = "starter"
+    const val CREATED_AT: String = "createdAt"
+}
+
+/** `households/{hid}/items/{iid}`: one catalog item, on the list while it has a need. Times are epoch millis. */
+@JsExport
+object ItemFields {
+    const val NAME: String = "name"
+
+    /** The normalized name (see NameKey), for matching. */
+    const val NAME_KEY: String = "nameKey"
+    const val UNIT: String = "unit"
+    const val DEFAULT_QTY: String = "defaultQty"
+    const val NOTE: String = "note"
+    const val BARCODES: String = "barcodes"
+
+    /** A list of `{storeId, stockThreshold?}`. */
+    const val STORE_RULES: String = "storeRules"
+    const val STOCK: String = "stock"
+
+    /** `{qty?, onlyStores?, addedBy, addedAt}` while on the list; absent otherwise. */
+    const val NEED: String = "need"
+    const val IN_CART: String = "inCart"
+    const val UNAVAILABLE_AT: String = "unavailableAt"
+    const val PURCHASE_COUNT: String = "purchaseCount"
+    const val LAST_BOUGHT_AT: String = "lastBoughtAt"
+    const val LAST_BOUGHT_STORE: String = "lastBoughtStore"
+    const val CREATED_AT: String = "createdAt"
+}
+
+/** Fields inside an item's `need` map and its `storeRules` entries. */
+@JsExport
+object NeedFields {
+    const val QTY: String = "qty"
+    const val ONLY_STORES: String = "onlyStores"
+    const val ADDED_BY: String = "addedBy"
+    const val ADDED_AT: String = "addedAt"
+    const val STORE_ID: String = "storeId"
+    const val STOCK_THRESHOLD: String = "stockThreshold"
+}
+
+/** Lengths the rules enforce for lists. */
+@JsExport
+object ListLimits {
+    const val STORE_NAME: Int = 40
+    const val ITEM_NAME: Int = 80
+    const val NOTE: Int = 200
+    const val UNIT: Int = 20
+}
