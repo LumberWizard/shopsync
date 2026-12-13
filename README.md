@@ -5,6 +5,9 @@ categories they're bought at; pick a store and see only what to buy there. Optio
 lists automatically, shared carts update stock when a trip finishes, coupons remind you at the right store, and
 everything syncs live across the household.
 
+**Privacy:** household text (names, notes, units and the recovery code) is end-to-end encrypted on the phones and
+browsers; the server stores only ciphertext. See [Privacy and encryption](docs/PLAN.md#privacy-and-encryption).
+
 The full design is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Layout
@@ -53,4 +56,5 @@ Locally, with the Android SDK installed:
 Milestones 1 (scaffold, static analysis, core list rules), 2 (anonymous sign-in, creating and joining a household,
 invites, recovery code, security rules) and 2.5 (the web app's foundation: the same household setup in the browser,
 https invite links that open the app) and 3 (store lists on the phone and the web: stores, adding items, pasting or
-sharing a list, checking items off) are done. End-to-end encryption of all household text comes next.
+sharing a list, checking items off) and 3.5 (end-to-end encryption of all household text) are done. Trips and shared
+carts come next.

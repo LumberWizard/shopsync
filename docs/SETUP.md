@@ -135,6 +135,10 @@ console → **Hosting** → **Get started**, click through (skip the CLI steps; 
 Each deploy also publishes `/.well-known/assetlinks.json`, which is how Android checks that invite links may open
 the app: on dev for the committed debug key, on prod for `RELEASE_CERT_SHA256` (section 3).
 
+Households created on dev before milestone 3.5 (end-to-end encryption) hold plaintext the new rules refuse: leave
+them, or clear the app's data and the browser's site data, and create a new household. The same goes for prod
+households once this reaches `main`.
+
 To work on the web app locally (Node 24 and a JDK), from `web/`: `npm run domain` (builds the shared Kotlin code),
 `npm ci`, then `npm run emulators` in one terminal and `npm run dev` in another. `npm run lint`, `npm run check`,
 `npm test` and `npm run e2e` are what CI runs.

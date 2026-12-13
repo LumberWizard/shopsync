@@ -5,8 +5,8 @@ bought; at a store you see only what to buy there. Optional stock tracking moves
 itself. Shared carts update stock when a trip ends, coupons remind you at the right store, and everything syncs live
 across the household's phones and browsers.
 
-**Status:** milestones 1, 2, 2.5 and 3 done (scaffold and static analysis; household setup; web foundation; lists).
-Next: 3.5, end-to-end encryption. See [Milestones](#milestones).
+**Status:** milestones 1, 2, 2.5, 3 and 3.5 done (scaffold and static analysis; household setup; web foundation;
+lists; end-to-end encryption). Next: 4, trips. See [Milestones](#milestones).
 
 ## Decisions
 
@@ -103,12 +103,16 @@ versions. Shortcut for nearly everything on the Kotlin side: `./gradlew check`.
 
 ## Data model (Firestore)
 ```
-users/{uid}               displayName, householdId?, joinedWith? (invite code used to join), lastFeedbackAt
-invites/{code}            householdId, createdBy, createdAt, expiresAt (24 h; null for the recovery code)
-households/{hid}          name, memberIds[], members{uid: displayName}, createdBy, createdAt, recoveryCode
-  stores/{sid}            name, kind: CATEGORY|STORE, includes[] (categories a STORE covers), color, icon,
+users/{uid}               householdId?, joinedWith? (id of the invite used to join), lastFeedbackAt
+invites/{id}              householdId, createdBy, createdAt, expiresAt (24 h; null for the recovery code),
+                          wrappedKey? (household key sealed by the code; id = PBKDF2 lookup id of the code)
+households/{hid}          name🔒, memberIds[], members{uid: name🔒}, createdBy, createdAt, recoveryCode🔒,
+                          recoveryId, keyVersion, keyChain{version: older key🔒}, memberKeys{uid: device public key},
+                          rotationNeeded
+  keys/{uid}              keyVersion, epk, key (the current household key sealed to that member's device)
+  stores/{sid}            name🔒, kind: CATEGORY|STORE, includes[] (categories a STORE covers), color, icon,
                           sortOrder, archived, walkOrder{itemId: 0..1}, location?{lat, lng, radiusM, remind}
-  items/{iid}             name, nameKey, unit?, defaultQty?, note?, barcodes[],
+  items/{iid}             name🔒, unit🔒?, defaultQty?, note🔒?, barcodes[],
                           storeRules[{storeId, stockThreshold?}],
                           stock?{mode: COUNT|LEVEL, amount, unit?, step},     // null = not tracked
                           need?{qty?, onlyStores?[], addedBy, addedAt},         // null = not manually added
@@ -125,6 +129,7 @@ households/{hid}          name, memberIds[], members{uid: displayName}, createdB
                           status: NEW|FILED|CLOSED, issueNumber?, issueUrl?, resolution?
   history/{eid}           append-only events: added, bought, stock change, coupon used (undo, stats)
 ```
+- 🔒 marks text sealed with the household key (see [Privacy and encryption](#privacy-and-encryption)).
 - There is one household list; each store's list is a *view* computed from items, so lists can't drift apart.
 - Stock-driven needs are computed from `stock` and `storeRules`, never stored.
 - LEVEL stock uses the same numeric scale (Out 0, Low 1, Half 2, Full 3), so thresholds work identically.
@@ -153,9 +158,10 @@ dragging a row sets its position by hand. Each store learns separately.
 
 ### Household and identity
 1. First launch signs in anonymously and asks only for a name (shown as "in Dana's cart").
-2. **Create household**, or **Join** by scanning a QR code or opening a `https://<site>/join?code=…` link (or
-   typing the code). The web app does the same, minus scanning.
-3. Household screen: invite (QR + share link, valid 24 h), members (remove stale devices), recovery code.
+2. **Create household**, or **Join** by scanning a QR code or opening a `https://<site>/join?code=…#k=…` link (the
+   fragment carries the household key), or by typing a code. The web app does the same, minus scanning.
+3. Household screen: invite (QR + share link, valid 24 h; "Show a code to type instead" makes the code typable),
+   members (remove stale devices), recovery code.
 4. A reinstall or new phone gets a new anonymous identity: scan an invite from any member again.
 5. **Recovery code**: one non-expiring invite, shown as text and QR ("keep this somewhere safe"); regenerating it
    revokes the old one. Needed only if every phone is lost, since anonymous identities don't survive uninstalls.
@@ -292,17 +298,22 @@ without scanning, stores without location reminders, coupons, household, feedbac
 ## Security rules
 - Read/write `households/{hid}/**` only if `request.auth.uid` is in that household's `memberIds`. Members may rename
   the household, rotate the recovery code and remove members, but never add anyone.
-- **Invites** are top level (`invites/{code}`), since a joiner knows only the code. Codes are random Crockford
-  base32: 12 characters for invites, 16 for the recovery code. Any signed-in user may `get` one invite by its code;
-  `list` is denied, so codes can't be enumerated. Only members create them, and only the current recovery code may
-  have no expiry.
-- **Join**: one batch sets `users/{uid}.joinedWith = code` and adds the joiner's own uid and name to the household.
-  The household rule reads the code with `getAfter` and checks the invite exists, belongs to this household and
-  hasn't expired. Nothing else may change in that write.
+- **Invites** are top level (`invites/{id}`), since a joiner knows only the code. Codes are random Crockford
+  base32: 12 characters for invites, 16 for the recovery code; the document id is the code's 43-character PBKDF2
+  lookup id. Any signed-in user may `get` one invite by its id; `list` is denied, so ids can't be enumerated. Only
+  members create them, and only the current recovery invite (`recoveryId`) may have no expiry; it must hold a
+  `wrappedKey`. An invite's creator may add a `wrappedKey` once.
+- **Join**: one batch sets `users/{uid}.joinedWith = id` and adds the joiner's own uid, sealed name and device public
+  key to the household. The household rule reads the id with `getAfter` and checks the invite exists, belongs to
+  this household and hasn't expired. Nothing else may change in that write.
+- **Sealed text**: every sealed field must look like `e1.<version>:<base64url>` and fit the plaintext limit's size
+  bound, so a plaintext name is refused. `keyVersion` only rises by 1, with exactly one new `keyChain` entry.
+- **Keys** (`households/{hid}/keys/{uid}`): members read them and write them for current members, with a version no
+  higher than `keyVersion`.
 - Users read and write only their own `users` doc; `householdId` may only point at a household they're a member of
   after the write.
 - **Stores and items**: members only, and each write's shape is checked against the shared schema: known fields
-  only; names 1–40 characters for stores and 1–80 for items; units ≤ 20 and notes ≤ 200; store kinds, flags, lists
+  only; sealed names for at most 40 characters for stores and 80 for items; units ≤ 20 and notes ≤ 200; store kinds, flags, lists
   and sort orders of the right type. An item starts with `purchaseCount` 0 and an update moves it by at most 1 (a
   check-off or its undo).
 - Feedback: members may only *create*, with their own uid, text ≤ 4000 chars, at most one per minute (via
@@ -312,6 +323,40 @@ without scanning, stores without location reminders, coupons, household, feedbac
 - **App Check** (milestone 5, once the release key exists): Play Integrity provider configured for an app
   distributed outside Google Play: "recognized by Play" and "licensed" not required, device integrity as the
   minimum, signing certificate SHA-256 registered. Debug builds use the App Check debug provider.
+
+## Privacy and encryption
+Household text is end-to-end encrypted: Google, or anyone who gets into the Firebase project, sees only ciphertext.
+
+- **What is sealed:** household, member, store and item names, item notes and units, and the recovery code (later
+  coupon text). Each value is AES-256-GCM under the household key, stored as `e1.<keyVersion>:<base64url(nonce‖
+  ciphertext‖tag)>`, with the household, collection, document and field as associated data, so a value can't be moved
+  to another field or document.
+- **What isn't:** counts, dates, ids, list state, colours and order, who is a member (uids), when things change, and
+  the structure of the data. The rules need these to check writes, and `purchaseCount` keeps server increments.
+- **Keys:** each household has a 256-bit key, versioned. Each device or browser has an ECDH P-256 key pair, created
+  locally; its public key is in `memberKeys`. Android keeps keys in a file encrypted with an Android Keystore key
+  (no backup); the web keeps them in IndexedDB (the private key non-extractable). Each member's own name is also kept
+  on the device, since the server has it only sealed.
+- **Joining:** a QR code or link carries the household key in the URL fragment, which browsers never send to a
+  server. A typed code works only once its invite holds the key sealed by a key derived from the code (PBKDF2-SHA256,
+  600,000 iterations); the invite's id is derived the same way, so finding the code from the database needs a full
+  derivation per guess. The recovery code's invite always holds the key.
+- **Rotation:** removing a member rotates the key in the same transaction; leaving sets `rotationNeeded` and the
+  first remaining device rotates. A rotation writes the next version, seals the old key under the new one
+  (`keyChain`, so older text stays readable), replaces the recovery code, and delivers the new key to each remaining
+  device (`keys/{uid}`: ECDH with an ephemeral key, HKDF-SHA256, AES-GCM). New writes then use the new key.
+- **Catching up:** devices open older keys through the key chain, and newer ones from `keys/{me}`. Any member device
+  holding the current key delivers it to a member whose `keys` document is older (someone who joined with a link from
+  before a rotation). So `keys` documents are readable by all members, not just their owner; each is sealed to one
+  device's key, so other members can't open it.
+- **Both platforms agree** byte for byte: `domain/crypto-vectors.json` (made with WebCrypto) is checked on the JVM
+  and in the web's unit tests.
+- **Residual risks:**
+  - Someone with server access could roll a field back to an older sealed value, delete data, or see the metadata
+    above.
+  - A removed member keeps whatever they could read before the removal.
+  - A household's text can't be recovered if every device and the recovery code are lost.
+  - Whoever receives an invite link (or sees a typable code within its 24 hours) can join and read the household.
 
 ## Milestones
 Ordered so the household can start using the app, and reporting problems, as early as possible.
@@ -333,7 +378,7 @@ type checks, unit tests and end-to-end tests on the emulators; deploys with the 
      bumps `purchaseCount`, records the time and store) with an Undo. Milestone 4 replaces this with the cart.
    - **Web:** the same screens (Home tiles, store and all-items lists, add, paste import, item details, stores),
      live between browsers and phones. Others' carts come with milestone 4.
-3.5 **End-to-end encryption**: all household text (item, store, household and member names, notes, units, the
+3.5 ✅ **End-to-end encryption**: all household text (item, store, household and member names, notes, units, the
    recovery code, later coupon text) is sealed with AES-256-GCM under a household key the server never sees.
    Counts, dates, ids and list state stay plaintext so rules, increments and field-level merges keep working.
    - QR codes and links carry the key in the URL fragment; a typed code unlocks a copy wrapped by the code (PBKDF2,
