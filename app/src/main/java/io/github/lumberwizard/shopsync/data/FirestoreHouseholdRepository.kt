@@ -13,6 +13,12 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.WriteBatch
 import io.github.lumberwizard.shopsync.domain.household.InviteCode
+import io.github.lumberwizard.shopsync.domain.schema.Collections
+import io.github.lumberwizard.shopsync.domain.schema.HouseholdFields
+import io.github.lumberwizard.shopsync.domain.schema.HouseholdSchema
+import io.github.lumberwizard.shopsync.domain.schema.InviteFields
+import io.github.lumberwizard.shopsync.domain.schema.Limits
+import io.github.lumberwizard.shopsync.domain.schema.UserFields
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.awaitClose
@@ -30,7 +36,6 @@ import kotlinx.coroutines.withTimeout
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 @Singleton
@@ -76,8 +81,9 @@ class FirestoreHouseholdRepository
                 }
                 emitAll(
                     db.userDoc(uid).snapshots().flatMapLatest { user ->
-                        val name = user.getString(DISPLAY_NAME)
-                        val householdId = user.getString(HOUSEHOLD_ID)
+                        val record = HouseholdSchema.user(user.plainData())
+                        val name = record.displayName
+                        val householdId = record.householdId
                         when {
                             !user.exists() && user.metadata.isFromCache -> {
                                 flowOf(Session.Loading)
@@ -100,7 +106,7 @@ class FirestoreHouseholdRepository
                 .householdDoc(householdId)
                 .snapshots()
                 .map { doc ->
-                    val household = doc.toHousehold()
+                    val household = HouseholdSchema.household(doc.id, doc.plainData())
                     when {
                         household != null -> Session.InHousehold(uid, name, household)
                         doc.metadata.isFromCache -> Session.Loading
@@ -112,7 +118,7 @@ class FirestoreHouseholdRepository
                     if (!e.isPermissionDenied()) throw e
                     // Another member removed us: forget the household so the next launch starts at onboarding.
                     wasRemoved = true
-                    db.userDoc(uid).update(HOUSEHOLD_ID, null)
+                    db.userDoc(uid).update(UserFields.HOUSEHOLD_ID, null)
                     emit(Session.NoHousehold(uid, name, removed = true))
                 }
 
@@ -134,24 +140,24 @@ class FirestoreHouseholdRepository
 
         override suspend fun create(displayName: String, householdName: String) {
             val uid = auth.ensureSignedIn()
-            val householdId = db.collection(HOUSEHOLDS).document().id
+            val householdId = db.collection(Collections.HOUSEHOLDS).document().id
             val recovery = InviteCode.newRecovery()
             val batch = db.batch()
             batch.set(
                 db.householdDoc(householdId),
                 mapOf(
-                    NAME to householdName,
-                    MEMBER_IDS to listOf(uid),
-                    MEMBERS to mapOf(uid to displayName),
-                    CREATED_BY to uid,
-                    CREATED_AT to FieldValue.serverTimestamp(),
-                    RECOVERY_CODE to recovery,
+                    HouseholdFields.NAME to householdName,
+                    HouseholdFields.MEMBER_IDS to listOf(uid),
+                    HouseholdFields.MEMBERS to mapOf(uid to displayName),
+                    HouseholdFields.CREATED_BY to uid,
+                    HouseholdFields.CREATED_AT to FieldValue.serverTimestamp(),
+                    HouseholdFields.RECOVERY_CODE to recovery,
                 ),
             )
             batch.set(db.inviteDoc(recovery), inviteFields(householdId, uid, expiresAt = null))
             batch.set(
                 db.userDoc(uid),
-                mapOf(DISPLAY_NAME to displayName, HOUSEHOLD_ID to householdId),
+                mapOf(UserFields.DISPLAY_NAME to displayName, UserFields.HOUSEHOLD_ID to householdId),
                 SetOptions.merge(),
             )
             withServer { batch.commit().await() }
@@ -161,14 +167,13 @@ class FirestoreHouseholdRepository
         override suspend fun join(displayName: String, code: String): JoinResult {
             val normalized = InviteCode.normalize(code) ?: return JoinResult.INVALID_CODE
             val uid = auth.ensureSignedIn()
-            val invite = withServer { db.inviteDoc(normalized).get(Source.SERVER).await() }
-            val householdId = invite.getString(HOUSEHOLD_ID)
-            val expiresAt = invite.getTimestamp(EXPIRES_AT)
+            val snapshot = withServer { db.inviteDoc(normalized).get(Source.SERVER).await() }
+            val invite = HouseholdSchema.invite(snapshot.plainData())
             val result =
                 when {
-                    householdId == null -> JoinResult.NOT_FOUND
-                    expiresAt != null && expiresAt.toDate().time <= System.currentTimeMillis() -> JoinResult.EXPIRED
-                    else -> commitJoin(uid, displayName, householdId, normalized)
+                    invite == null -> JoinResult.NOT_FOUND
+                    invite.isExpired(System.currentTimeMillis()) -> JoinResult.EXPIRED
+                    else -> commitJoin(uid, displayName, invite.householdId, normalized)
                 }
             return result
         }
@@ -182,12 +187,19 @@ class FirestoreHouseholdRepository
             val batch = db.batch()
             batch.set(
                 db.userDoc(uid),
-                mapOf(DISPLAY_NAME to displayName, HOUSEHOLD_ID to householdId, JOINED_WITH to code),
+                mapOf(
+                    UserFields.DISPLAY_NAME to displayName,
+                    UserFields.HOUSEHOLD_ID to householdId,
+                    UserFields.JOINED_WITH to code,
+                ),
                 SetOptions.merge(),
             )
             batch.update(
                 db.householdDoc(householdId),
-                mapOf(MEMBER_IDS to FieldValue.arrayUnion(uid), "$MEMBERS.$uid" to displayName),
+                mapOf(
+                    HouseholdFields.MEMBER_IDS to FieldValue.arrayUnion(uid),
+                    "${HouseholdFields.MEMBERS}.$uid" to displayName,
+                ),
             )
             return try {
                 withServer { batch.commit().await() }
@@ -203,7 +215,7 @@ class FirestoreHouseholdRepository
         override suspend fun createInvite(householdId: String): Invite {
             val uid = auth.ensureSignedIn()
             val code = InviteCode.newInvite()
-            val expiresAt = System.currentTimeMillis() + INVITE_LIFETIME.inWholeMilliseconds
+            val expiresAt = System.currentTimeMillis() + Limits.INVITE_LIFETIME_MILLIS
             withServer { db.inviteDoc(code).set(inviteFields(householdId, uid, Timestamp(Date(expiresAt)))).await() }
             return Invite(code, expiresAt)
         }
@@ -234,64 +246,41 @@ class FirestoreHouseholdRepository
             val newCode = InviteCode.newRecovery()
             if (oldCode.isNotEmpty()) batch.delete(db.inviteDoc(oldCode))
             batch.set(db.inviteDoc(newCode), inviteFields(householdId, uid, expiresAt = null))
-            return mapOf(RECOVERY_CODE to newCode)
+            return mapOf(HouseholdFields.RECOVERY_CODE to newCode)
         }
 
         override suspend fun leave(householdId: String) {
             val uid = auth.ensureSignedIn()
             val batch = db.batch()
             batch.update(db.householdDoc(householdId), removalFields(uid))
-            batch.update(db.userDoc(uid), HOUSEHOLD_ID, null)
+            batch.update(db.userDoc(uid), UserFields.HOUSEHOLD_ID, null)
             withServer { batch.commit().await() }
         }
     }
 
-private const val USERS = "users"
-private const val HOUSEHOLDS = "households"
-private const val INVITES = "invites"
-private const val DISPLAY_NAME = "displayName"
-private const val HOUSEHOLD_ID = "householdId"
-private const val JOINED_WITH = "joinedWith"
-private const val NAME = "name"
-private const val MEMBER_IDS = "memberIds"
-private const val MEMBERS = "members"
-private const val CREATED_BY = "createdBy"
-private const val CREATED_AT = "createdAt"
-private const val RECOVERY_CODE = "recoveryCode"
-private const val EXPIRES_AT = "expiresAt"
-internal val INVITE_LIFETIME = 24.hours
+internal fun FirebaseFirestore.userDoc(uid: String) = collection(Collections.USERS).document(uid)
 
-internal fun FirebaseFirestore.userDoc(uid: String) = collection(USERS).document(uid)
+internal fun FirebaseFirestore.householdDoc(id: String) = collection(Collections.HOUSEHOLDS).document(id)
 
-internal fun FirebaseFirestore.householdDoc(id: String) = collection(HOUSEHOLDS).document(id)
-
-internal fun FirebaseFirestore.inviteDoc(code: String) = collection(INVITES).document(code)
+internal fun FirebaseFirestore.inviteDoc(code: String) = collection(Collections.INVITES).document(code)
 
 internal fun removalFields(uid: String): Map<String, Any> =
-    mapOf(MEMBER_IDS to FieldValue.arrayRemove(uid), "$MEMBERS.$uid" to FieldValue.delete())
+    mapOf(
+        HouseholdFields.MEMBER_IDS to FieldValue.arrayRemove(uid),
+        "${HouseholdFields.MEMBERS}.$uid" to FieldValue.delete(),
+    )
 
 internal fun inviteFields(householdId: String, uid: String, expiresAt: Timestamp?): Map<String, Any?> =
     mapOf(
-        HOUSEHOLD_ID to householdId,
-        CREATED_BY to uid,
-        CREATED_AT to FieldValue.serverTimestamp(),
-        EXPIRES_AT to expiresAt,
+        InviteFields.HOUSEHOLD_ID to householdId,
+        InviteFields.CREATED_BY to uid,
+        InviteFields.CREATED_AT to FieldValue.serverTimestamp(),
+        InviteFields.EXPIRES_AT to expiresAt,
     )
 
-internal fun DocumentSnapshot.toHousehold(): Household? {
-    if (!exists()) return null
-    val members =
-        (get(MEMBERS) as? Map<*, *>)
-            .orEmpty()
-            .mapNotNull { (key, value) -> if (key is String && value is String) Member(key, value) else null }
-            .sortedBy { it.name.lowercase() }
-    return Household(
-        id = id,
-        name = getString(NAME).orEmpty(),
-        members = members,
-        recoveryCode = getString(RECOVERY_CODE).orEmpty(),
-    )
-}
+/** Document data as the shared schema reads it: Timestamps become epoch millis. Null if it doesn't exist. */
+internal fun DocumentSnapshot.plainData(): Map<String, Any?>? =
+    data?.mapValues { (_, value) -> if (value is Timestamp) value.toDate().time else value }
 
 internal val SERVER_TIMEOUT = 20.seconds
 private const val MAX_LISTEN_RETRIES = 3

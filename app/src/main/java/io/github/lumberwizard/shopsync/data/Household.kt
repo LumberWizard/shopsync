@@ -1,18 +1,7 @@
 package io.github.lumberwizard.shopsync.data
 
+import io.github.lumberwizard.shopsync.domain.household.Household
 import kotlinx.coroutines.flow.Flow
-
-data class Member(
-    val uid: String,
-    val name: String,
-)
-
-data class Household(
-    val id: String,
-    val name: String,
-    val members: List<Member>,
-    val recoveryCode: String,
-)
 
 /** Where the signed-in device stands. Drives the top-level screen choice. */
 sealed interface Session {

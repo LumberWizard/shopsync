@@ -1,8 +1,8 @@
 package io.github.lumberwizard.shopsync.ui.household
 
-import io.github.lumberwizard.shopsync.data.Household
-import io.github.lumberwizard.shopsync.data.Member
 import io.github.lumberwizard.shopsync.data.OfflineException
+import io.github.lumberwizard.shopsync.domain.household.Household
+import io.github.lumberwizard.shopsync.domain.household.Member
 import io.github.lumberwizard.shopsync.testing.FakeHouseholdRepository
 import io.github.lumberwizard.shopsync.testing.MainDispatcherRule
 import org.junit.Rule

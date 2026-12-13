@@ -39,12 +39,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.lumberwizard.shopsync.BuildConfig
 import io.github.lumberwizard.shopsync.R
-import io.github.lumberwizard.shopsync.data.Household
 import io.github.lumberwizard.shopsync.data.Invite
-import io.github.lumberwizard.shopsync.data.Member
+import io.github.lumberwizard.shopsync.domain.household.Household
 import io.github.lumberwizard.shopsync.domain.household.InviteCode
 import io.github.lumberwizard.shopsync.domain.household.JoinLink
+import io.github.lumberwizard.shopsync.domain.household.Member
 import io.github.lumberwizard.shopsync.ui.common.QrCode
 import io.github.lumberwizard.shopsync.ui.theme.ShopSyncTheme
 
@@ -154,7 +155,7 @@ private fun ColumnScope.InviteSection(
     val invite = state.invite
     if (invite != null) {
         QrCode(
-            text = JoinLink.build(invite.code),
+            text = JoinLink.build(invite.code, BuildConfig.WEB_HOST),
             contentDescription = stringResource(R.string.invite_qr_description),
             modifier =
                 Modifier
@@ -248,7 +249,12 @@ private fun HouseholdError.message(): Int =
     }
 
 private fun Context.shareInvite(invite: Invite) {
-    val text = getString(R.string.invite_share_text, JoinLink.build(invite.code), InviteCode.format(invite.code))
+    val text =
+        getString(
+            R.string.invite_share_text,
+            JoinLink.build(invite.code, BuildConfig.WEB_HOST),
+            InviteCode.format(invite.code),
+        )
     val send =
         Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

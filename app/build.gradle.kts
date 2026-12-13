@@ -7,6 +7,9 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
+val devWebHost = "shopsync-dev.web.app"
+val prodWebHost = "shopsync-prod-9e792.web.app"
+
 android {
     namespace = "io.github.lumberwizard.shopsync"
     compileSdk = 37
@@ -30,8 +33,16 @@ android {
         }
     }
 
+    // The web app's host: invite links point there, and verified App Links bring them back into the app.
+    // Debug builds talk to the dev Firebase project, release builds to prod.
     buildTypes {
+        debug {
+            buildConfigField("String", "WEB_HOST", "\"$devWebHost\"")
+            manifestPlaceholders["webHost"] = devWebHost
+        }
         release {
+            buildConfigField("String", "WEB_HOST", "\"$prodWebHost\"")
+            manifestPlaceholders["webHost"] = prodWebHost
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -46,6 +57,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     lint {

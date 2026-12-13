@@ -9,6 +9,7 @@ import io.github.lumberwizard.shopsync.data.OfflineException
 import io.github.lumberwizard.shopsync.data.ServerException
 import io.github.lumberwizard.shopsync.domain.household.InviteCode
 import io.github.lumberwizard.shopsync.domain.household.JoinLink
+import io.github.lumberwizard.shopsync.domain.schema.Limits
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -111,7 +112,7 @@ class OnboardingViewModel
         fun onEvent(event: OnboardingEvent) {
             when (event) {
                 is OnboardingEvent.NameChange -> {
-                    edit { copy(displayName = event.value.take(MAX_PERSON_NAME)) }
+                    edit { copy(displayName = event.value.take(Limits.PERSON_NAME)) }
                 }
 
                 OnboardingEvent.Continue -> {
@@ -133,7 +134,7 @@ class OnboardingViewModel
                 is OnboardingEvent.HouseholdNameChange -> {
                     edit {
                         copy(
-                            householdName = event.value.take(MAX_HOUSEHOLD_NAME),
+                            householdName = event.value.take(Limits.HOUSEHOLD_NAME),
                         )
                     }
                 }
@@ -224,8 +225,6 @@ class OnboardingViewModel
         }
 
         companion object {
-            const val MAX_PERSON_NAME = 40
-            const val MAX_HOUSEHOLD_NAME = 60
             private const val MAX_CODE_INPUT = 64
         }
     }

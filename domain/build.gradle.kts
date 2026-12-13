@@ -1,22 +1,29 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    alias(libs.plugins.kotlin.jvm)
-    // Android Lint on this JVM module: catches APIs missing on the app's minSdk, since this code runs on Android too.
+    alias(libs.plugins.kotlin.multiplatform)
+    // Android Lint on this module: catches APIs missing on the app's minSdk, since the JVM code runs on Android too.
     alias(libs.plugins.android.lint)
 }
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-}
-
+// Shared by the Android app (JVM) and the web app (JavaScript), so both apply the same list rules and data format.
 kotlin {
+    jvm {
+        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+    }
+    js {
+        outputModuleName.set("shopsync-domain")
+        nodejs()
+        useEsModules()
+        binaries.library()
+        generateTypeScriptDefinitions()
+    }
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         allWarningsAsErrors.set(true)
     }
-}
-
-dependencies {
-    testImplementation(libs.kotlin.test)
-    testImplementation(libs.junit4)
+    sourceSets {
+        commonTest.dependencies {
+            implementation(libs.kotlin.test.multiplatform)
+        }
+    }
 }

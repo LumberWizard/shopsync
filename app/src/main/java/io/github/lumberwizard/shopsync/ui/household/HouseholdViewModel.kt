@@ -3,12 +3,12 @@ package io.github.lumberwizard.shopsync.ui.household
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.github.lumberwizard.shopsync.data.Household
 import io.github.lumberwizard.shopsync.data.HouseholdRepository
 import io.github.lumberwizard.shopsync.data.Invite
-import io.github.lumberwizard.shopsync.data.Member
 import io.github.lumberwizard.shopsync.data.OfflineException
 import io.github.lumberwizard.shopsync.data.ServerException
+import io.github.lumberwizard.shopsync.domain.household.Household
+import io.github.lumberwizard.shopsync.domain.household.Member
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

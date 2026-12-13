@@ -17,7 +17,7 @@ style:
   MagicNumber:
     # Enum constants such as Level.HALF(2.0) name their own values.
     ignoreEnums: true
-    excludes: ['**/test/**', '**/ui/theme/**']
+    excludes: ['**/test/**', '**/*Test/**', '**/ui/theme/**']
   UnusedPrivateFunction:
     # @Preview functions are used by the IDE.
     ignoreAnnotated: ['Preview']

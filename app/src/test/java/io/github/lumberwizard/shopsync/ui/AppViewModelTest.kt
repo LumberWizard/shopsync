@@ -1,8 +1,8 @@
 package io.github.lumberwizard.shopsync.ui
 
-import io.github.lumberwizard.shopsync.data.Household
-import io.github.lumberwizard.shopsync.data.Member
 import io.github.lumberwizard.shopsync.data.Session
+import io.github.lumberwizard.shopsync.domain.household.Household
+import io.github.lumberwizard.shopsync.domain.household.Member
 import io.github.lumberwizard.shopsync.testing.FakeHouseholdRepository
 import io.github.lumberwizard.shopsync.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi

@@ -18,7 +18,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Invite links from QR codes scanned with the camera app or shared as text: shopsync://join?code=… -->
+            <!-- Invite links: https://<web host>/join?code=… opens here once Android verifies the site's
+                 assetlinks.json (deployed with the web app); otherwise the browser shows the web app. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="${webHost}"
+                    android:pathPrefix="/join"
+                    android:scheme="https" />
+            </intent-filter>
+            <!-- Older invite links: shopsync://join?code=… -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
