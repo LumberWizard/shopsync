@@ -93,7 +93,7 @@ fun StoreListScreen(
             BackTopBar(
                 title = state.storeName ?: stringResource(R.string.home_all_items),
                 onBack = actions.onBack,
-                actions = {
+                content = {
                     IconButton(onClick = actions.onAdd) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.action_add_item))
                     }

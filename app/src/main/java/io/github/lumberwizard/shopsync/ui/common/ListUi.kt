@@ -37,7 +37,8 @@ fun BackTopBar(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    actions: @Composable () -> Unit = {},
+    /** The bar's action buttons. */
+    content: @Composable () -> Unit = {},
 ) {
     TopAppBar(
         title = { Text(title) },
@@ -47,7 +48,7 @@ fun BackTopBar(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
             }
         },
-        actions = { actions() },
+        actions = { content() },
     )
 }
 

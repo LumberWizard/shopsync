@@ -88,9 +88,9 @@ fun AddItemScreen(
         modifier = modifier,
         topBar = {
             BackTopBar(
-                title = stringResource(R.string.add_item_title),
+                title = stringResource(R.string.action_add_item),
                 onBack = onBack,
-                actions = { TextButton(onClick = onPaste) { Text(stringResource(R.string.action_paste_list)) } },
+                content = { TextButton(onClick = onPaste) { Text(stringResource(R.string.action_paste_list)) } },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -148,7 +148,7 @@ private fun Suggestion(item: Item, onPick: () -> Unit, onAdd: () -> Unit, modifi
 @Composable
 private fun Details(state: AddItemUiState, events: AddItemEvents, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.stores_label), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.stores_title), style = MaterialTheme.typography.titleSmall)
         if (state.stores.isEmpty()) {
             Text(stringResource(R.string.no_stores_hint), style = MaterialTheme.typography.bodyMedium)
         } else {

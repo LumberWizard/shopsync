@@ -85,9 +85,9 @@ fun ItemDetailScreen(
         modifier = modifier,
         topBar = {
             BackTopBar(
-                title = state.item?.name ?: stringResource(R.string.item_title),
+                title = state.item?.name ?: stringResource(R.string.item_name_label),
                 onBack = onBack,
-                actions = {
+                content = {
                     if (state.item != null) {
                         IconButton(onClick = { events.onRequestDelete(true) }) {
                             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
@@ -149,7 +149,7 @@ private fun ItemFields(
             )
         }
         Field(form.note, stringResource(R.string.note_label), { v -> events.onFormChange { it.copy(note = v) } })
-        Text(stringResource(R.string.stores_label), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.stores_title), style = MaterialTheme.typography.titleSmall)
         StoreChips(stores = stores, selected = form.storeIds.toSet(), onToggle = events.onToggleStore)
         if (item.need != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -79,7 +79,7 @@ fun ImportScreen(state: ImportUiState, events: ImportEvents, onBack: () -> Unit,
     val rows = state.rows
     Scaffold(
         modifier = modifier,
-        topBar = { BackTopBar(title = stringResource(R.string.import_title), onBack = onBack) },
+        topBar = { BackTopBar(title = stringResource(R.string.action_paste_list), onBack = onBack) },
         bottomBar = {
             BottomAppBar {
                 if (rows == null) {

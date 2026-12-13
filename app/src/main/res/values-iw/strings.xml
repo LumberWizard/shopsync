@@ -72,11 +72,9 @@
     <string name="action_remove_from_list">הסרה מהרשימה</string>
     <string name="bought_item">%1$s נקנה</string>
     <string name="removed_item">%1$s הוסר</string>
-    <string name="action_undo">ביטול</string>
-    <string name="add_item_title">הוספת פריט</string>
+    <string name="action_undo">בטל</string>
     <string name="item_name_label">פריט</string>
     <string name="add_item_known">כבר קיים בפריטים שלכם: הוא יחזור לרשימה.</string>
-    <string name="stores_label">חנויות</string>
     <string name="no_stores_hint">עדיין אין חנויות. הפריט יופיע תחת כל הפריטים.</string>
     <string name="only_this_time">רק הפעם</string>
     <string name="only_this_time_hint">להכניס אותו לרשימות של החנויות האלה עכשיו, בלי לשנות איפה הוא נקנה בדרך כלל.</string>
@@ -86,7 +84,6 @@
     <string name="action_add_to_list">הוספת %1$s לרשימה</string>
     <string name="action_add_to_list_button">הוספה לרשימה</string>
     <string name="action_paste_list">הדבקת רשימה</string>
-    <string name="import_title">הדבקת רשימה</string>
     <string name="import_text_label">פריט בכל שורה, או מופרדים בפסיקים</string>
     <string name="action_preview">תצוגה מקדימה</string>
     <string name="import_nothing">לא נמצאו פריטים בטקסט.</string>
@@ -98,7 +95,6 @@
     <string name="choose_stores">בחירת חנויות</string>
     <string name="no_store">ללא חנות</string>
     <string name="action_done">סיום</string>
-    <string name="item_title">פריט</string>
     <string name="unit_label">יחידה</string>
     <string name="default_qty_label">כמות רגילה</string>
     <string name="item_on_list">ברשימה</string>
@@ -110,14 +106,13 @@
     <string name="stores_empty_body">חנויות וקטגוריות הן המקומות שבהם קונים פריטים. חנות יכולה לכסות גם קטגוריות: סופרמרקט שמוכר תרופות מכסה את בית המרקחת.</string>
     <string name="starter_title">להתחיל עם חנויות נפוצות</string>
     <string name="starter_body">%1$s. אפשר לשנות את השמות או להעביר לארכיון בהמשך.</string>
-    <string name="action_add_starters">הוספה</string>
+    <string name="action_add_starters">להוסיף אותן</string>
     <string name="starter_supermarket">סופרמרקט</string>
     <string name="starter_greengrocer">ירקן</string>
     <string name="starter_pharmacy">בית מרקחת</string>
     <string name="starter_bakery">מאפייה</string>
     <string name="starter_hardware">חנות כלי בית</string>
     <string name="action_new_store">חנות חדשה</string>
-    <string name="new_store_title">חנות חדשה</string>
     <string name="edit_store_title">עריכת חנות</string>
     <string name="store_name_label">שם</string>
     <string name="kind_category">קטגוריה</string>

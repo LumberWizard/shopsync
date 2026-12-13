@@ -49,7 +49,7 @@ fun StoreEditorDialog(
             TextButton(onClick = events.onEditorClose) { Text(stringResource(R.string.action_cancel)) }
         },
         title = {
-            Text(stringResource(if (editor.id == null) R.string.new_store_title else R.string.edit_store_title))
+            Text(stringResource(if (editor.id == null) R.string.action_new_store else R.string.edit_store_title))
         },
         text = {
             Column(

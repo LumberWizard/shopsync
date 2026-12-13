@@ -150,7 +150,7 @@ class ItemDetailViewModel
     }
 
 /** Active stores, then archived ones the item still uses, so they can be taken off. */
-private fun choices(stores: List<Store>, item: Item?): List<Store> {
+internal fun choices(stores: List<Store>, item: Item?): List<Store> {
     val used =
         item
             ?.storeRules

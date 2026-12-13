@@ -151,7 +151,7 @@ private fun MainNavHost(
                 householdName = session.household.name,
                 actions =
                     HomeActions(
-                        onOpenStore = { navController.navigate(storeRoute(it)) },
+                        onOpenStore = { id -> navController.navigate(storeRoute(id)) },
                         onOpenAll = { navController.navigate(ALL) },
                         onAdd = { navController.navigate(addRoute(null)) },
                         onOpenStores = { navController.navigate(STORES) { launchSingleTop = true } },

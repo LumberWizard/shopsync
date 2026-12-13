@@ -73,10 +73,8 @@
     <string name="bought_item">Bought %1$s</string>
     <string name="removed_item">Removed %1$s</string>
     <string name="action_undo">Undo</string>
-    <string name="add_item_title">Add item</string>
     <string name="item_name_label">Item</string>
     <string name="add_item_known">Already in your items: it goes back on the list.</string>
-    <string name="stores_label">Stores</string>
     <string name="no_stores_hint">No stores yet. The item will be under All items.</string>
     <string name="only_this_time">Only this time</string>
     <string name="only_this_time_hint">List it at these stores now without changing where it’s usually bought.</string>
@@ -86,7 +84,6 @@
     <string name="action_add_to_list">Add %1$s to the list</string>
     <string name="action_add_to_list_button">Add to list</string>
     <string name="action_paste_list">Paste a list</string>
-    <string name="import_title">Paste a list</string>
     <string name="import_text_label">One item per line, or separated by commas</string>
     <string name="action_preview">Preview</string>
     <string name="import_nothing">No items found in the text.</string>
@@ -98,7 +95,6 @@
     <string name="choose_stores">Choose stores</string>
     <string name="no_store">No store</string>
     <string name="action_done">Done</string>
-    <string name="item_title">Item</string>
     <string name="unit_label">Unit</string>
     <string name="default_qty_label">Usual quantity</string>
     <string name="item_on_list">On the list</string>
@@ -117,7 +113,6 @@
     <string name="starter_bakery">Bakery</string>
     <string name="starter_hardware">Hardware store</string>
     <string name="action_new_store">New store</string>
-    <string name="new_store_title">New store</string>
     <string name="edit_store_title">Edit store</string>
     <string name="store_name_label">Name</string>
     <string name="kind_category">Category</string>
