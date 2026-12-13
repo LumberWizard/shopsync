@@ -129,7 +129,7 @@ debug APK install over the previous one without losing the household.
 The Firebase workflow builds the web app and deploys it with the rules, to
 [shopsync-dev.web.app](https://shopsync-dev.web.app) from every branch and to
 [shopsync-prod-9e792.web.app](https://shopsync-prod-9e792.web.app) from `main`. It needs the Web app from section
-1 and the Hosting role from section 2. If the deploy log says the project has no Hosting site, open the Firebase
+1 and the Hosting role from section 2; without the role the deploy fails with "Failed to get Firebase project". If the deploy log says the project has no Hosting site, open the Firebase
 console → **Hosting** → **Get started**, click through (skip the CLI steps; CI does them), and re-run the workflow.
 
 Each deploy also publishes `/.well-known/assetlinks.json`, which is how Android checks that invite links may open

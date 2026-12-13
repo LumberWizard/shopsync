@@ -16,6 +16,7 @@ if ! GOOGLE_APPLICATION_CREDENTIALS="$key_file" \
   --only firestore,hosting \
   --project "$project_id" \
   --non-interactive; then
-  echo "::error::Deploy to ${project_id} failed. If the log mentions Hosting permissions or a missing site, see docs/SETUP.md → Web app."
+  # "Failed to get Firebase project": the account lacks Firebase Hosting Admin. "no Hosting site": Hosting → Get started.
+  echo "::error::Deploy to ${project_id} failed. \"Failed to get Firebase project\" means the github-actions service account needs the Firebase Hosting Admin role; a missing Hosting site needs Hosting → Get started in the console. See docs/SETUP.md, sections 2 and 4."
   exit 1
 fi
