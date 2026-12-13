@@ -287,6 +287,10 @@ Ordered so the household can start using the app, and reporting problems, as ear
    finish sheet, undo, forgotten trips.
 5. **Release + feedback** (first version for daily use): release workflow, update check, What's new, feedback,
    crash and feedback sync to issues, My feedback.
+   - **Before merging the feedback workflow: ask the owner to grant the prod `github-actions` service account
+     Cloud Datastore User** (deliberately not granted earlier: it allows reading all prod data). The workflow's
+     first step reads the feedback collection once and, on `PERMISSION_DENIED`, fails with an error naming that
+     role and linking SETUP.md, so a missed grant can't fail silently.
 6. **Stock**: tracking, thresholds, pantry, badges, scan at home; confirm updates stock.
 7. **Coupons + arrival reminders**.
 8. **Recipes, backup, polish**: recipe import (links and cookbook photos), export/import, history screen, offline

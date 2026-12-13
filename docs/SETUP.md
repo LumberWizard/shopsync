@@ -3,6 +3,12 @@
 Everything here is done once. Values go into GitHub as **Actions secrets**, which CI reads; none of them are ever
 committed to the repository, which is public.
 
+## Status
+- [x] Firebase projects, `GOOGLE_SERVICES_JSON_DEV` / `_PROD`, `FIREBASE_SA_DEV` / `_PROD` (done)
+- [ ] **Milestone 5:** grant the prod `github-actions` service account **Cloud Datastore User** (section 2). Wait
+  until then: it lets the key read and write all prod data, and nothing uses it before the feedback sync exists.
+- [ ] **Milestone 5:** create the release keystore secrets (section 3)
+
 ## Adding a secret to GitHub
 1. Open the repository on GitHub → **Settings** → **Secrets and variables** → **Actions**.
 2. **New repository secret** → enter the exact name from the tables below → paste the value → **Add secret**.
