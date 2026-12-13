@@ -52,4 +52,5 @@ Locally, with the Android SDK installed:
 ## Status
 Milestones 1 (scaffold, static analysis, core list rules), 2 (anonymous sign-in, creating and joining a household,
 invites, recovery code, security rules) and 2.5 (the web app's foundation: the same household setup in the browser,
-https invite links that open the app) are done. Store lists come next, on the phone and the web.
+https invite links that open the app) and 3 (store lists on the phone and the web: stores, adding items, pasting or
+sharing a list, checking items off) are done. End-to-end encryption of all household text comes next.

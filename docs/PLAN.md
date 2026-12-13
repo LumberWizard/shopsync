@@ -5,8 +5,8 @@ bought; at a store you see only what to buy there. Optional stock tracking moves
 itself. Shared carts update stock when a trip ends, coupons remind you at the right store, and everything syncs live
 across the household's phones and browsers.
 
-**Status:** milestones 1, 2 and 2.5 done (scaffold and static analysis; household setup; web foundation). See
-[Milestones](#milestones).
+**Status:** milestones 1, 2, 2.5 and 3 done (scaffold and static analysis; household setup; web foundation; lists).
+Next: 3.5, end-to-end encryption. See [Milestones](#milestones).
 
 ## Decisions
 
@@ -301,6 +301,10 @@ without scanning, stores without location reminders, coupons, household, feedbac
   hasn't expired. Nothing else may change in that write.
 - Users read and write only their own `users` doc; `householdId` may only point at a household they're a member of
   after the write.
+- **Stores and items**: members only, and each write's shape is checked against the shared schema: known fields
+  only; names 1–40 characters for stores and 1–80 for items; units ≤ 20 and notes ≤ 200; store kinds, flags, lists
+  and sort orders of the right type. An item starts with `purchaseCount` 0 and an update moves it by at most 1 (a
+  check-off or its undo).
 - Feedback: members may only *create*, with their own uid, text ≤ 4000 chars, at most one per minute (via
   `users/{uid}.lastFeedbackAt`). Only the sync service account updates it.
 - Tested with `@firebase/rules-unit-testing` against the emulator in CI; the web app's end-to-end tests also
@@ -322,8 +326,22 @@ From 2.5 on, each milestone ships on the phone and the web together; the **Web**
 household page, English and Hebrew) on Firebase Hosting; https invite links with Android App Links; web linting,
 type checks, unit tests and end-to-end tests on the emulators; deploys with the rules.
 
-3. **Lists**: stores manager, item catalog, add item, paste/share import, store list.
-   **Web:** lists per store, stores manager, add item, paste import; live updates, others' carts shown read-only.
+3. ✅ **Lists**: stores manager with an optional starter set (supermarket, pharmacy, greengrocer, bakery,
+   hardware), item catalog, add item with "only this time", paste/share import with a preview, store lists, item
+   details; rules check every store and item write against the shared schema.
+   - **Interim check-off:** until trips arrive, tapping an item on a store's list marks it bought (clears the need,
+     bumps `purchaseCount`, records the time and store) with an Undo. Milestone 4 replaces this with the cart.
+   - **Web:** the same screens (Home tiles, store and all-items lists, add, paste import, item details, stores),
+     live between browsers and phones. Others' carts come with milestone 4.
+3.5 **End-to-end encryption**: all household text (item, store, household and member names, notes, units, the
+   recovery code, later coupon text) is sealed with AES-256-GCM under a household key the server never sees.
+   Counts, dates, ids and list state stay plaintext so rules, increments and field-level merges keep working.
+   - QR codes and links carry the key in the URL fragment; a typed code unlocks a copy wrapped by the code (PBKDF2,
+     600,000 iterations) that lives at most 24 hours, and the recovery code keeps a permanent wrapped copy.
+   - Removing a member or leaving rotates the key: a remaining device writes the new key wrapped for each member's
+     device key (ECDH P-256), chains the old key to the new one and replaces the recovery code.
+   - Shared test vectors prove Android (javax.crypto) and the web (WebCrypto) agree byte for byte.
+   - **Web:** the same, through WebCrypto, with the key in IndexedDB.
 4. **Trips**: cart, shared and concurrent trips with `inCart` marks, Shopping now strip, *Not here*, learned order,
    finish sheet, undo, forgotten trips.
    **Web:** a read-only Shopping now view of active trips.
