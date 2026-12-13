@@ -15,7 +15,6 @@ import io.github.lumberwizard.shopsync.domain.schema.Fields
 import io.github.lumberwizard.shopsync.domain.schema.HouseholdCollections
 import io.github.lumberwizard.shopsync.domain.schema.ListSchema
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -42,11 +41,12 @@ class FirestoreListRepository
     constructor(
         private val db: FirebaseFirestore,
         private val keyring: Keyring,
+        dispatchers: AppDispatchers,
     ) : ListRepository {
         private val unreadableCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
 
         // Writes are sealed off the caller's thread, one batch at a time, so they reach Firestore in order.
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
         private val writing = Mutex()
 
         override fun stores(householdId: String): Flow<List<Store>> =

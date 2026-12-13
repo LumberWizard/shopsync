@@ -27,6 +27,10 @@ object FirebaseModule {
 
     @Provides
     fun clock(): Clock = Clock(System::currentTimeMillis)
+
+    @Provides
+    @Singleton
+    fun dispatchers(): AppDispatchers = AppDispatchers()
 }
 
 @Module

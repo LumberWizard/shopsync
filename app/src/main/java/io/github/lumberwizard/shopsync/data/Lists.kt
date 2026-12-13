@@ -3,6 +3,8 @@ package io.github.lumberwizard.shopsync.data
 import io.github.lumberwizard.shopsync.domain.model.Item
 import io.github.lumberwizard.shopsync.domain.model.Store
 import io.github.lumberwizard.shopsync.domain.schema.Fields
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -67,6 +69,12 @@ fun ListRepository.data(householdId: String): Flow<ListData> =
     combine(stores(householdId), items(householdId), unreadable(householdId)) { stores, items, unreadable ->
         ListData(stores, items, loaded = true, unreadable = unreadable)
     }.catch { emit(ListData(loaded = true)) }
+
+/** Where background work runs; injected rather than hard-coded, so tests can replace it. */
+class AppDispatchers(
+    val default: CoroutineDispatcher = Dispatchers.Default,
+    val io: CoroutineDispatcher = Dispatchers.IO,
+)
 
 /** The current time, injectable so tests can fix it. */
 fun interface Clock {

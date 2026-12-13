@@ -19,7 +19,6 @@ import io.github.lumberwizard.shopsync.domain.schema.HouseholdCollections
 import io.github.lumberwizard.shopsync.domain.schema.HouseholdFields
 import io.github.lumberwizard.shopsync.domain.schema.HouseholdSchema
 import io.github.lumberwizard.shopsync.domain.schema.KeyFields
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
@@ -55,6 +54,7 @@ class HouseholdKeys
         private val db: FirebaseFirestore,
         private val auth: AuthRepository,
         private val keyring: Keyring,
+        private val dispatchers: AppDispatchers,
     ) {
         /** The newest household key this device holds; a [ServerException] if none, as it can't write without one. */
         suspend fun currentKey(householdId: String): LinkKey {
@@ -64,13 +64,13 @@ class HouseholdKeys
         }
 
         suspend fun newRecoveryCode(): RecoveryCode =
-            withContext(Dispatchers.Default) {
+            withContext(dispatchers.default) {
                 val code = InviteCode.newRecovery()
                 RecoveryCode(code, JvmCrypto.deriveInvite(code))
             }
 
         suspend fun deriveInvite(code: String): InviteSecret =
-            withContext(Dispatchers.Default) { JvmCrypto.deriveInvite(code) }
+            withContext(dispatchers.default) { JvmCrypto.deriveInvite(code) }
 
         fun recoveryWrite(householdId: String, uid: String, recovery: RecoveryCode, key: LinkKey): RecoveryWrite {
             val cipher = DocCipher(householdId, mapOf(key.version to key.key))
@@ -236,16 +236,16 @@ internal fun FirebaseFirestore.memberKeyDoc(householdId: String, uid: String) =
     memberKeysCollection(householdId).document(uid)
 
 /** The household's key fields, or null if the document doesn't exist. */
-private fun DocumentSnapshot.keyState(): HouseholdKeyState? = plainData()?.let(HouseholdSchema::keyState)
+internal fun DocumentSnapshot.keyState(): HouseholdKeyState? = plainData()?.let(HouseholdSchema::keyState)
 
-private fun DocumentSnapshot.toWrap(): MemberKeyWrap =
+internal fun DocumentSnapshot.toWrap(): MemberKeyWrap =
     MemberKeyWrap(
         keyVersion = (get(KeyFields.KEY_VERSION) as? Number)?.toInt() ?: 0,
         ephemeralKey = getString(KeyFields.EPHEMERAL_KEY).orEmpty(),
         sealedKey = getString(KeyFields.KEY).orEmpty(),
     )
 
-private fun MemberKeyWrap.toFields(): Map<String, Any> =
+internal fun MemberKeyWrap.toFields(): Map<String, Any> =
     mapOf(
         KeyFields.KEY_VERSION to keyVersion,
         KeyFields.EPHEMERAL_KEY to ephemeralKey,

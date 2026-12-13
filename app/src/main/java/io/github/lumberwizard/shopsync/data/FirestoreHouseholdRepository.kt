@@ -304,7 +304,7 @@ class FirestoreHouseholdRepository
  * written locally, and can reach the server before that write does. So let pending writes land, then ask the server
  * directly. Offline counts as still a member; the listener retries.
  */
-private suspend fun FirebaseFirestore.isStillMember(householdId: String): Boolean =
+internal suspend fun FirebaseFirestore.isStillMember(householdId: String): Boolean =
     try {
         withServer {
             waitForPendingWrites().await()

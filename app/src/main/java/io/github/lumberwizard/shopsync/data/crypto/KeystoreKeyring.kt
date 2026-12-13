@@ -6,8 +6,8 @@ import android.security.keystore.KeyProperties
 import android.util.Log
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.lumberwizard.shopsync.data.AppDispatchers
 import io.github.lumberwizard.shopsync.domain.crypto.MemberKeys
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -40,6 +40,7 @@ class KeystoreKeyring
     @Inject
     constructor(
         @ApplicationContext context: Context,
+        private val dispatchers: AppDispatchers,
     ) : Keyring {
         private val file = File(context.noBackupFilesDir, FILE_NAME)
         private val mutex = Mutex()
@@ -85,11 +86,11 @@ class KeystoreKeyring
 
         /** Call with [mutex] held. */
         private suspend fun loaded(): KeyringData =
-            state.value ?: withContext(Dispatchers.IO) { read() }.also { state.value = it }
+            state.value ?: withContext(dispatchers.io) { read() }.also { state.value = it }
 
         /** Call with [mutex] held. */
         private suspend fun save(data: KeyringData) {
-            withContext(Dispatchers.IO) {
+            withContext(dispatchers.io) {
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.ENCRYPT_MODE, keystoreKey())
                 val sealed = cipher.iv + cipher.doFinal(data.encode().encodeToByteArray())
