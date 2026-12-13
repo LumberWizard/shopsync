@@ -20,7 +20,8 @@ class AppViewModelTest {
     val mainDispatcher = MainDispatcherRule()
 
     private val repository = FakeHouseholdRepository()
-    private val viewModel = AppViewModel(repository)
+    // Lazy: AppViewModel starts collecting on construction, which must happen after the rule installs Main.
+    private val viewModel by lazy { AppViewModel(repository) }
     private val household = Household("h1", "Cohen", listOf(Member("a", "Dana")), "0123456789ABCDEF")
 
     @Test
