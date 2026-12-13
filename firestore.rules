@@ -181,7 +181,25 @@ service cloud.firestore {
         && publicKey(request.resource.data.memberKeys[request.auth.uid])
         && sealed(request.resource.data.recoveryCode, 16)
         && existsAfter(invitePath(request.resource.data.recoveryId));
-      allow update: if signedIn() && (memberUpdate() || joinUpdate());
+      // Leaving: a member removes only themselves (and their device key) and asks the others to rotate the key.
+      // Nothing else is checked, so a household that doesn't pass today's checks, such as one from before
+      // encryption, can always be left.
+      function leaveUpdate() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let me = request.auth.uid;
+        return me in before.memberIds
+          && after.diff(before).affectedKeys().hasOnly(['memberIds', 'members', 'memberKeys', 'rotationNeeded'])
+          && after.memberIds.toSet() == before.memberIds.toSet().difference([me].toSet())
+          && after.memberIds.size() == before.memberIds.size() - 1
+          && after.get('members', {}).diff(before.get('members', {})).affectedKeys().hasOnly([me])
+          && !(me in after.get('members', {}))
+          && after.get('memberKeys', {}).diff(before.get('memberKeys', {})).affectedKeys().hasOnly([me])
+          && !(me in after.get('memberKeys', {}))
+          && after.rotationNeeded == true;
+      }
+
+      allow update: if signedIn() && (memberUpdate() || joinUpdate() || leaveUpdate());
       allow delete: if false;
 
       // Everything inside a household (stores, items, trips, coupons, …) is for its members only.

@@ -124,7 +124,7 @@ class FirestoreHouseholdRepository
                     if (!e.isPermissionDenied()) throw e
                     // Another member removed us: forget the household so the next launch starts at onboarding.
                     wasRemoved = true
-                    db.userDoc(uid).update(UserFields.HOUSEHOLD_ID, null)
+                    db.userDoc(uid).update(leftHousehold())
                     emit(Session.NoHousehold(uid, profile.displayName, removed = true))
                 }.collect { send(it) }
                 sync.cancel()
@@ -289,13 +289,8 @@ class FirestoreHouseholdRepository
             val uid = auth.ensureSignedIn()
             val batch = db.batch()
             batch.update(db.householdDoc(householdId), removalFields(uid) + (HouseholdFields.ROTATION_NEEDED to true))
-            batch.update(db.userDoc(uid), UserFields.HOUSEHOLD_ID, null)
+            batch.update(db.userDoc(uid), leftHousehold())
             withServer { batch.commit().await() }
-        }
-
-        private companion object {
-            /** Users' documents from before encryption held their name; it goes whenever the document is written. */
-            const val LEGACY_DISPLAY_NAME = "displayName"
         }
     }
 
@@ -314,6 +309,13 @@ internal suspend fun FirebaseFirestore.isStillMember(householdId: String): Boole
     } catch (e: ServerException) {
         !e.cause.isPermissionDenied()
     }
+
+/** The user doc update for no longer being in a household; a name from before encryption goes too. */
+internal fun leftHousehold(): Map<String, Any?> =
+    mapOf(UserFields.HOUSEHOLD_ID to null, LEGACY_DISPLAY_NAME to FieldValue.delete())
+
+/** Users' documents from before encryption held their name; it goes whenever the document is written. */
+internal const val LEGACY_DISPLAY_NAME = "displayName"
 
 internal fun FirebaseFirestore.userDoc(uid: String) = collection(Collections.USERS).document(uid)
 

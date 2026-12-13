@@ -308,6 +308,8 @@ without scanning, stores without location reminders, coupons, household, feedbac
   this household and hasn't expired. Nothing else may change in that write.
 - **Sealed text**: every sealed field must look like `e1.<version>:<base64url>` and fit the plaintext limit's size
   bound, so a plaintext name is refused. `keyVersion` only rises by 1, with exactly one new `keyChain` entry.
+- **Leaving** is always allowed: a member may remove only themselves (and their device key) and set
+  `rotationNeeded`, whatever the rest of the household holds, so even a household from before encryption can be left.
 - **Keys** (`households/{hid}/keys/{uid}`): members read them and write them for current members, with a version no
   higher than `keyVersion`.
 - Users read and write only their own `users` doc; `householdId` may only point at a household they're a member of

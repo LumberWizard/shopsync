@@ -6,10 +6,10 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { parseHousehold, parseUser, UserFields, type WebHousehold } from './domain';
+import { parseHousehold, parseUser, type WebHousehold } from './domain';
 import { isPermissionDenied, withServer } from './errors';
 import { firebase } from './firebase';
-import { ensureSignedIn, householdDoc, removedFlag, userDoc } from './household';
+import { ensureSignedIn, householdDoc, leftHousehold, removedFlag, userDoc } from './household';
 import { keyring, localName } from './keyring';
 import { watchKeys } from './keySync';
 import { DocCipher } from './sealing';
@@ -117,7 +117,7 @@ export function watchSession(onChange: (session: Session) => void): () => void {
           removedFlag.set();
           stopFollowing();
           emit({ kind: 'noHousehold', uid, displayName: localName.get(), removed: true });
-          updateDoc(userDoc(db, uid), { [UserFields.HOUSEHOLD_ID]: null }).catch(() => {
+          updateDoc(userDoc(db, uid), leftHousehold()).catch(() => {
             // Offline: the household listener refuses again next visit and this runs again.
           });
         })();

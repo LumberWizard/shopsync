@@ -58,6 +58,12 @@ export const memberKeyDoc = (db: Firestore, householdId: string, uid: string): D
 /** Users' documents from before encryption held their name; it goes whenever the document is written. */
 const LEGACY_DISPLAY_NAME = 'displayName';
 
+/** The user doc update for no longer being in a household. */
+export const leftHousehold = (): Record<string, unknown> => ({
+  [UserFields.HOUSEHOLD_ID]: null,
+  [LEGACY_DISPLAY_NAME]: deleteField(),
+});
+
 export async function ensureSignedIn(): Promise<string> {
   const { auth } = await firebase();
   await auth.authStateReady();
@@ -346,6 +352,6 @@ export async function leaveHousehold(householdId: string): Promise<void> {
     ...removalFields(uid),
     [HouseholdFields.ROTATION_NEEDED]: true,
   });
-  batch.update(userDoc(db, uid), { [UserFields.HOUSEHOLD_ID]: null });
+  batch.update(userDoc(db, uid), leftHousehold());
   await withServer(() => batch.commit());
 }

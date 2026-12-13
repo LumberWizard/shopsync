@@ -394,6 +394,52 @@ describe('membership changes', () => {
   });
 });
 
+describe('households from before encryption', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'households', 'old'), {
+        name: 'Cohen',
+        memberIds: ['dana', 'yoni'],
+        members: { dana: 'Dana', yoni: 'Yoni' },
+        createdBy: 'dana',
+        recoveryCode: '0123456789ABCDEF',
+      });
+      await setDoc(doc(db, 'users', 'dana'), { displayName: 'Dana', householdId: 'old' });
+    });
+  });
+
+  /** What the apps write to leave: themselves out of the household, and the household (and old name) off their doc. */
+  function leave(db, uid, { extra = {} } = {}) {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'households', 'old'), {
+      memberIds: arrayRemove(uid),
+      [`members.${uid}`]: deleteField(),
+      [`memberKeys.${uid}`]: deleteField(),
+      rotationNeeded: true,
+      ...extra,
+    });
+    batch.update(doc(db, 'users', uid), { householdId: null, displayName: deleteField() });
+    return batch.commit();
+  }
+
+  test('can still be left', async () => {
+    await assertSucceeds(leave(as('dana'), 'dana'));
+    await assertFails(getDoc(doc(as('dana'), 'households', 'old')));
+  });
+
+  test('leaving removes only yourself and changes nothing else', async () => {
+    await assertFails(leave(as('dana'), 'dana', { extra: { name: 'Mine' } }));
+    await assertFails(leave(as('dana'), 'dana', { extra: { memberIds: arrayRemove('dana', 'yoni') } }));
+    await assertFails(leave(as('dana'), 'dana', { extra: { 'members.yoni': deleteField() } }));
+    await assertFails(leave(as('dana'), 'dana', { extra: { rotationNeeded: false } }));
+  });
+
+  test('a leftover name on your user doc has to go with the write', async () => {
+    await assertFails(updateDoc(doc(as('dana'), 'users', 'dana'), { householdId: null }));
+  });
+});
+
 describe('users', () => {
   test('only your own doc', async () => {
     await assertSucceeds(setDoc(doc(as('bob'), 'users', 'bob'), {}));
