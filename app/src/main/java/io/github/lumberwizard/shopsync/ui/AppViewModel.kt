@@ -83,8 +83,24 @@ class AppViewModel
             pendingJoinCode.value = null
         }
 
+        private val pendingSharedText = MutableStateFlow<String?>(null)
+
+        /** Text shared into the app (a list from a chat), until the import screen takes it. */
+        val sharedText: StateFlow<String?> = pendingSharedText.asStateFlow()
+
+        fun onSharedText(text: String?) {
+            text?.takeIf { it.isNotBlank() }?.let { pendingSharedText.value = it.take(MAX_SHARED_TEXT) }
+        }
+
+        fun consumeSharedText() {
+            pendingSharedText.value = null
+        }
+
         private companion object {
             // Keeps the Firestore listeners through configuration changes.
             const val STOP_TIMEOUT_MILLIS = 5_000L
+
+            // Plenty for a list; keeps the import screen's saved state small.
+            const val MAX_SHARED_TEXT = 10_000
         }
     }

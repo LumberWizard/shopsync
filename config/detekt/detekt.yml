@@ -9,6 +9,9 @@ naming:
     constantPattern: '[A-Z][_A-Za-z0-9]*'
 
 complexity:
+  TooManyFunctions:
+    # A screen file is many small composables, and previews only serve the IDE.
+    ignoreAnnotatedFunctions: ['Composable', 'Preview']
   LongParameterList:
     # Composables take many optional parameters by design.
     ignoreAnnotated: ['Composable']

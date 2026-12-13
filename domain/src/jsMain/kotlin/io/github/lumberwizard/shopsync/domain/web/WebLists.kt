@@ -206,7 +206,7 @@ class WebLists {
         return toJs(ItemWrites.editItem(item, ItemEdit(name, storeIds.toList(), unit, defaultQty, note)))
     }
 
-    fun checkOff(itemId: String, storeId: String, nowMillis: Double): WebChange? =
+    fun checkOff(itemId: String, storeId: String?, nowMillis: Double): WebChange? =
         itemsById[itemId]?.let { web(ItemWrites.checkOff(it, storeId, nowMillis.toLong())) }
 
     fun removeFromList(itemId: String): WebChange? = itemsById[itemId]?.let { web(ItemWrites.removeFromList(it)) }

@@ -142,24 +142,25 @@ object ItemWrites {
 
     /**
      * Checks [item] off as bought at [storeId] (until carts arrive): off the list, one more purchase. The undo
-     * restores exactly what was there; the count moves by one either way, which the rules require.
+     * restores exactly what was there; the count moves by one either way, which the rules require. With no
+     * [storeId] (from the list of everything) the last store bought at stays as it was.
      */
-    fun checkOff(item: Item, storeId: String, nowMillis: Long): Change =
+    fun checkOff(item: Item, storeId: String?, nowMillis: Long): Change =
         Change(
             update =
-                mapOf(
-                    ItemFields.NEED to FieldOp.Delete,
-                    ItemFields.PURCHASE_COUNT to FieldOp.Increment(1),
-                    ItemFields.LAST_BOUGHT_AT to nowMillis,
-                    ItemFields.LAST_BOUGHT_STORE to storeId,
-                ),
+                buildMap {
+                    put(ItemFields.NEED, FieldOp.Delete)
+                    put(ItemFields.PURCHASE_COUNT, FieldOp.Increment(1))
+                    put(ItemFields.LAST_BOUGHT_AT, nowMillis)
+                    storeId?.let { put(ItemFields.LAST_BOUGHT_STORE, it) }
+                },
             undo =
-                mapOf(
-                    ItemFields.NEED to restore(item.need),
-                    ItemFields.PURCHASE_COUNT to FieldOp.Increment(-1),
-                    ItemFields.LAST_BOUGHT_AT to (item.lastBoughtAtMillis ?: FieldOp.Delete),
-                    ItemFields.LAST_BOUGHT_STORE to (item.lastBoughtStore ?: FieldOp.Delete),
-                ),
+                buildMap {
+                    put(ItemFields.NEED, restore(item.need))
+                    put(ItemFields.PURCHASE_COUNT, FieldOp.Increment(-1))
+                    put(ItemFields.LAST_BOUGHT_AT, item.lastBoughtAtMillis ?: FieldOp.Delete)
+                    if (storeId != null) put(ItemFields.LAST_BOUGHT_STORE, item.lastBoughtStore ?: FieldOp.Delete)
+                },
         )
 
     private fun restore(need: Need?): Any = need?.let { needFields(it, it.addedBy, it.addedAtMillis) } ?: FieldOp.Delete

@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) appViewModel.onLink(intent?.dataString)
+        if (savedInstanceState == null) intent?.let(::handle)
         setContent {
             ShopSyncTheme {
                 ShopSyncRoot()
@@ -29,6 +29,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        appViewModel.onLink(intent.dataString)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND) {
+            appViewModel.onSharedText(intent.getStringExtra(Intent.EXTRA_TEXT))
+        } else {
+            appViewModel.onLink(intent.dataString)
+        }
     }
 }

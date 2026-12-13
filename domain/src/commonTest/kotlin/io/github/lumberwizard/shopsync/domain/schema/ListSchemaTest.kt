@@ -89,6 +89,16 @@ class ListSchemaTest {
         assertEquals(item, undone)
     }
 
+    @Test fun checkOffWithoutAStoreKeepsTheLastStore() {
+        val before =
+            ItemWrites.newItem(ItemDraft("Milk", setOf("sup")), "u1", 10) +
+                mapOf(ItemFields.LAST_BOUGHT_STORE to "sup")
+        val change = ItemWrites.checkOff(ListSchema.item("m", before), null, 99)
+        val bought = apply(before, change.update)
+        assertEquals("sup", ListSchema.item("m", bought).lastBoughtStore)
+        assertEquals(ListSchema.item("m", before), ListSchema.item("m", apply(bought, change.undo)))
+    }
+
     @Test fun removeFromListAndUndo() {
         val before = ItemWrites.newItem(ItemDraft("Milk", setOf("sup")), "u1", 10)
         val change = ItemWrites.removeFromList(ListSchema.item("m", before))

@@ -20,6 +20,9 @@ object FirebaseModule {
     @Provides
     @Singleton
     fun firestore(): FirebaseFirestore = FirebaseFirestore.getInstance()
+
+    @Provides
+    fun clock(): Clock = Clock(System::currentTimeMillis)
 }
 
 @Module
@@ -30,4 +33,7 @@ interface RepositoryModule {
 
     @Binds
     fun householdRepository(impl: FirestoreHouseholdRepository): HouseholdRepository
+
+    @Binds
+    fun listRepository(impl: FirestoreListRepository): ListRepository
 }

@@ -29,6 +29,12 @@
                     android:pathPrefix="/join"
                     android:scheme="https" />
             </intent-filter>
+            <!-- A shopping list shared as text from another app opens the import preview. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- Older invite links: shopsync://join?code=… -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
