@@ -184,7 +184,7 @@ class OnboardingViewModel
             if (code == null) {
                 fail(OnboardingError.INVALID_CODE)
             } else {
-                val key = raw?.let(JoinLink::parseKey)
+                val key = JoinLink.parseKey(raw)
                 mutableState.update { it.copy(code = InviteCode.format(code), linkKey = key) }
                 join(code, key)
             }
