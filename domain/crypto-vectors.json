@@ -1,0 +1,64 @@
+{
+  "note": "Known answers shared by the Android (javax) and web (WebCrypto) tests. Generated once; do not edit.",
+  "seal": [
+    {
+      "key": "AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o",
+      "keyVersion": 1,
+      "nonce": "yM_W3eTr8vkABw4V",
+      "aad": "shopsync/1/h1Household/items/i1/name",
+      "plaintext": "חָלָב 3%",
+      "sealed": "e1.1:yM_W3eTr8vkABw4VlHsR5Nu4nO7Hmgb5FNLCBeFKJg9LL_lwPr1k2no"
+    },
+    {
+      "key": "AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o",
+      "keyVersion": 1,
+      "nonce": "yM_W3eTr8vkABw4V",
+      "aad": "shopsync/1/h1Household/stores/s1/name",
+      "plaintext": "Supermarket",
+      "sealed": "e1.1:yM_W3eTr8vkABw4VEJm3OX5JKyR7blKvdBrxR2NYMiG6FD0rgeps"
+    },
+    {
+      "key": "AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o",
+      "keyVersion": 1,
+      "nonce": "yM_W3eTr8vkABw4V",
+      "aad": "shopsync/1/h1Household/households/h1Household/members.u1",
+      "plaintext": "",
+      "sealed": "e1.1:yM_W3eTr8vkABw4V4mulfen1D2dsV4rIh2rlHg"
+    }
+  ],
+  "keyChain": {
+    "householdId": "h1Household",
+    "olderVersion": 1,
+    "olderKey": "AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o",
+    "newerKey": "ZGtyeYCHjpWco6qxuL_GzdTb4unw9_4FDBMaISgvNj0",
+    "nonce": "yM_W3eTr8vkABw4V",
+    "sealed": "e1.2:yM_W3eTr8vkABw4Vpr1iBe4i_2vmVc7jHtryd1j4IOTnx1-jN4S16vq4BPGwuERQAbG_XaE_6IjtRtKc"
+  },
+  "invite": {
+    "code": "7KQ2M9XD4T1B",
+    "id": "B-Rp_6zTWWC5zSuC5Pjqc_jQy1QPP9ApbZ0DB8hKvKU",
+    "wrapKey": "iG5-1GMhNjhijE07DpbxAM5PD84bhqHV14IwABD9NE0",
+    "keyVersion": 1,
+    "householdKey": "AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o",
+    "nonce": "yM_W3eTr8vkABw4V",
+    "wrappedKey": "e1.1:yM_W3eTr8vkABw4V5u6ixX2Y6qzCCqMDrZaKZD2vVBvKqt5CqUpIkY3We8rMvlFcwQf-5ZolNFX2SHkM"
+  },
+  "hkdf": {
+    "ikm": "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ-mrbS7wsnQ194",
+    "info": "shopsync/1/keys/h/u",
+    "okm": "XGOY4klj7I0IGtFvaAtmytg1uZtM7kbzA3p-jG1EKTE"
+  },
+  "memberKey": {
+    "householdId": "h1Household",
+    "uid": "u2Member",
+    "memberPrivateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgBgdA_q-J2EkJTRJcPWRMHsRKSd4sFucqa7VzaZACaZahRANCAASeHCyayvHjzRPsLIxtV0PQ8PDPyjkQedNs9WTeB98fyKJLHpz4zuXc4gS3_L7GHvbQfBKqof1oquSZIurilXo9",
+    "memberPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnhwsmsrx480T7CyMbVdD0PDwz8o5EHnTbPVk3gffH8iiSx6c-M7l3OIEt_y-xh720HwSqqH9aKrkmSLq4pV6PQ",
+    "ephemeralPrivateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgd93YdW6X0Oesw7bJXiVcFKG2NNVZwL8ioQNEhpv6auyhRANCAAQxmzCE7sdce0UH7mMbsypS9JHGss29WQjFzvnH5XgwDhcP8pMxzM1K2vWVOABwDyVbG7Q4oGCjzvD3wVAgmJc6",
+    "ephemeralPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEMZswhO7HXHtFB-5jG7MqUvSRxrLNvVkIxc75x-V4MA4XD_KTMczNStr1lTgAcA8lWxu0OKBgo87w98FQIJiXOg",
+    "wrapKey": "7HNG5R6rW71sj6lMl3UplBipNqwz4QqMDBC7emUgy7E",
+    "keyVersion": 2,
+    "householdKey": "ZGtyeYCHjpWco6qxuL_GzdTb4unw9_4FDBMaISgvNj0",
+    "nonce": "yM_W3eTr8vkABw4V",
+    "sealedKey": "e1.2:yM_W3eTr8vkABw4V_qXJ2ZBOvcBfaq19zAFOwNoDRVAAH-ODcNx7Ga8jXPOqw272Vpxn8tDKdDm_dHOl"
+  }
+}

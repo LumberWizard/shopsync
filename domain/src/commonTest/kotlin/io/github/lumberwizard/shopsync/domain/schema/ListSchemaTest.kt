@@ -39,7 +39,7 @@ class ListSchemaTest {
         val data = ItemWrites.newItem(ItemDraft("חָלָב ", setOf("sup"), qty = 2.0, note = " 3% "), "u1", 50)
         val item = ListSchema.item("i", data)
         assertEquals("חָלָב", item.name)
-        assertEquals("חלב", data[ItemFields.NAME_KEY])
+        assertEquals(setOf("name", "storeRules", "note", "need", "purchaseCount", "createdAt"), data.keys)
         assertEquals(listOf(StoreRule("sup")), item.storeRules)
         assertEquals(Need(qty = 2.0, addedBy = "u1", addedAtMillis = 50), item.need)
         assertEquals("3%", item.note)

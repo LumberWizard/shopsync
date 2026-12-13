@@ -1,6 +1,5 @@
 package io.github.lumberwizard.shopsync.domain.schema
 
-import io.github.lumberwizard.shopsync.domain.NameKey
 import io.github.lumberwizard.shopsync.domain.model.Item
 import io.github.lumberwizard.shopsync.domain.model.Need
 import io.github.lumberwizard.shopsync.domain.model.Store
@@ -88,7 +87,6 @@ object ItemWrites {
         val name = draft.name.trim()
         return buildMap {
             put(ItemFields.NAME, name)
-            put(ItemFields.NAME_KEY, NameKey.of(name))
             put(ItemFields.STORE_RULES, draft.storeIds.sorted().map { ruleFields(StoreRule(it)) })
             draft.note
                 ?.trim()
@@ -125,7 +123,6 @@ object ItemWrites {
         val name = edit.name.trim()
         return mapOf(
             ItemFields.NAME to name,
-            ItemFields.NAME_KEY to NameKey.of(name),
             ItemFields.STORE_RULES to edit.storeIds.distinct().map { ruleFields(StoreRule(it, thresholds[it])) },
             ItemFields.UNIT to (edit.unit?.trim()?.takeIf { it.isNotEmpty() } ?: FieldOp.Delete),
             ItemFields.DEFAULT_QTY to (edit.defaultQty ?: FieldOp.Delete),

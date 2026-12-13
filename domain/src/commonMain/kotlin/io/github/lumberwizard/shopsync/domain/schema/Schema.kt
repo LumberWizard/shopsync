@@ -17,12 +17,12 @@ object Collections {
     const val INVITES: String = "invites"
 }
 
+/** `users/{uid}`. The member's name isn't here: it's sealed in the household's `members`. */
 @JsExport
 object UserFields {
-    const val DISPLAY_NAME: String = "displayName"
     const val HOUSEHOLD_ID: String = "householdId"
 
-    /** The invite code used to join; the rules read it to check a join. */
+    /** The id of the invite used to join; the rules read it to check a join. */
     const val JOINED_WITH: String = "joinedWith"
 }
 
@@ -31,11 +31,40 @@ object HouseholdFields {
     const val NAME: String = "name"
     const val MEMBER_IDS: String = "memberIds"
 
-    /** uid → display name, kept in step with [MEMBER_IDS]. */
+    /** uid → sealed display name, kept in step with [MEMBER_IDS]. */
     const val MEMBERS: String = "members"
     const val CREATED_BY: String = "createdBy"
     const val CREATED_AT: String = "createdAt"
+
+    /** The recovery code, sealed, so members can show it. */
     const val RECOVERY_CODE: String = "recoveryCode"
+
+    /** The recovery invite's id (see KeyParams); the rules check the non-expiring invite against it. */
+    const val RECOVERY_ID: String = "recoveryId"
+
+    /** The current household key's version, from 1; it goes up by one at each rotation. */
+    const val KEY_VERSION: String = "keyVersion"
+
+    /** Version → that version's key sealed under the next one, so the current key opens every older value. */
+    const val KEY_CHAIN: String = "keyChain"
+
+    /** uid → the member device's ECDH P-256 public key (base64url SPKI), for delivering new household keys. */
+    const val MEMBER_KEYS: String = "memberKeys"
+
+    /** Set when a member leaves; the next remaining device to see it rotates the household key. */
+    const val ROTATION_NEEDED: String = "rotationNeeded"
+}
+
+/** `households/{hid}/keys/{uid}`: the current household key, delivered to one member's device key. */
+@JsExport
+object KeyFields {
+    const val KEY_VERSION: String = "keyVersion"
+
+    /** The sender's ephemeral ECDH public key (base64url SPKI). */
+    const val EPHEMERAL_KEY: String = "epk"
+
+    /** The household key, sealed under the HKDF of the ECDH secret. */
+    const val KEY: String = "key"
 }
 
 @JsExport
@@ -46,6 +75,12 @@ object InviteFields {
 
     /** A timestamp, or null for the household's recovery code, which never expires. */
     const val EXPIRES_AT: String = "expiresAt"
+
+    /**
+     * The household key sealed under the code's derived key, for joining by a typed code. Links carry the key
+     * instead, so an invite shown only as a QR code or link has none.
+     */
+    const val WRAPPED_KEY: String = "wrappedKey"
 }
 
 /** Limits the rules enforce; the apps apply them while typing. */
@@ -63,6 +98,7 @@ object Limits {
 object HouseholdCollections {
     const val STORES: String = "stores"
     const val ITEMS: String = "items"
+    const val KEYS: String = "keys"
 }
 
 /** `households/{hid}/stores/{sid}`: a store or a category. Times are epoch milliseconds. */
@@ -91,9 +127,6 @@ object StoreFields {
 @JsExport
 object ItemFields {
     const val NAME: String = "name"
-
-    /** The normalized name (see NameKey), for matching. */
-    const val NAME_KEY: String = "nameKey"
     const val UNIT: String = "unit"
     const val DEFAULT_QTY: String = "defaultQty"
     const val NOTE: String = "note"

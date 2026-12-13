@@ -25,8 +25,29 @@ service cloud.firestore {
       return signedIn() && request.auth.uid in getAfter(householdPath(hid)).data.memberIds;
     }
 
-    function validName(name, maxLength) {
-      return name is string && name.size() > 0 && name.size() <= maxLength;
+    // ---- end-to-end encryption (docs/PLAN.md → "Privacy and encryption") ----
+    // Household text is stored sealed: `e1.<keyVersion>:<base64url(nonce ‖ ciphertext ‖ tag)>`, AES-256-GCM under a
+    // key the server never sees. The rules can't read it, only check its form and a length bound worked out from the
+    // apps' plaintext limit (at most 3 UTF-8 bytes per character, a 12-byte nonce and a 16-byte tag; the domain's
+    // Envelope.maxLength computes the same).
+    function sealed(v, maxPlain) {
+      return v is string
+        && v.size() <= 13 + math.ceil((28 + 3 * maxPlain) * 8 / 6.0)
+        && v.matches('e1[.][1-9][0-9]{0,8}:[A-Za-z0-9_-]{38,}');
+    }
+
+    function optionalSealed(data, field, maxPlain) {
+      return !(field in data) || sealed(data[field], maxPlain);
+    }
+
+    // A sealed 32-byte key: exactly 28 + 32 bytes of payload.
+    function sealedKey(v) {
+      return v is string && v.matches('e1[.][1-9][0-9]{0,8}:[A-Za-z0-9_-]{80}');
+    }
+
+    // An ECDH P-256 public key: base64url of its 91-byte SubjectPublicKeyInfo.
+    function publicKey(v) {
+      return v is string && v.matches('[A-Za-z0-9_-]{122}');
     }
 
     // ---- users ----
@@ -36,56 +57,96 @@ service cloud.firestore {
         return hid == null || isMemberAfter(hid);
       }
 
+      // No name here: a member's name is sealed in their household's `members`.
       allow get: if signedIn() && request.auth.uid == userId;
       allow create, update: if signedIn() && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(['displayName', 'householdId', 'joinedWith', 'lastFeedbackAt'])
-        && validName(request.resource.data.displayName, 40)
+        && request.resource.data.keys().hasOnly(['householdId', 'joinedWith', 'lastFeedbackAt'])
         && householdIdAllowed();
     }
 
     // ---- invites: top level, because a joiner knows only the code ----
-    match /invites/{code} {
-      function validCode() {
-        return code.matches('[0-9A-HJKMNP-TV-Z]{12}([0-9A-HJKMNP-TV-Z]{4})?');
+    // An invite's id isn't its code but a lookup id derived from it (PBKDF2, 600,000 iterations), so reading the
+    // database doesn't reveal codes. `wrappedKey` is the household key sealed under the code's derived key, for
+    // joining by a typed code; links carry the key themselves.
+    match /invites/{id} {
+      function validId() {
+        return id.matches('[A-Za-z0-9_-]{43}');
       }
 
       function validExpiry(data) {
         return (data.expiresAt is timestamp
             && data.expiresAt > request.time
             && data.expiresAt <= request.time + duration.value(25, 'h'))
-          // Only the household's current recovery code may never expire.
-          || (data.expiresAt == null && getAfter(householdPath(data.householdId)).data.recoveryCode == code);
+          // Only the household's current recovery code may never expire, and it always carries the key.
+          || (data.expiresAt == null
+            && getAfter(householdPath(data.householdId)).data.recoveryId == id
+            && 'wrappedKey' in data);
       }
 
-      // Fetching one invite by its exact code is fine; listing them would expose every code.
+      // Fetching one invite by its exact id is fine; listing them would expose every invite.
       allow get: if signedIn();
       allow list: if false;
-      allow create: if signedIn() && validCode()
-        && request.resource.data.keys().hasOnly(['householdId', 'createdBy', 'createdAt', 'expiresAt'])
+      allow create: if signedIn() && validId()
+        && request.resource.data.keys().hasOnly(['householdId', 'createdBy', 'createdAt', 'expiresAt', 'wrappedKey'])
         && request.resource.data.createdBy == request.auth.uid
         && isMemberAfter(request.resource.data.householdId)
-        && validExpiry(request.resource.data);
+        && validExpiry(request.resource.data)
+        && (!('wrappedKey' in request.resource.data) || sealedKey(request.resource.data.wrappedKey));
       allow delete: if isMemberOf(resource.data.householdId);
-      allow update: if false;
+      // "Show a code to type instead": its creator adds the wrapped key, once.
+      allow update: if signedIn() && resource.data.createdBy == request.auth.uid
+        && isMemberOf(resource.data.householdId)
+        && !('wrappedKey' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys() == ['wrappedKey'].toSet()
+        && sealedKey(request.resource.data.wrappedKey);
     }
 
     // ---- households ----
     match /households/{hid} {
       function membersConsistent(data) {
         return data.members.keys().toSet() == data.memberIds.toSet()
-          && data.memberIds.size() == data.memberIds.toSet().size();
+          && data.memberIds.size() == data.memberIds.toSet().size()
+          && data.get('memberKeys', {}).keys().toSet().difference(data.memberIds.toSet()).size() == 0;
       }
 
-      // Members may rename, rotate the recovery code and remove members (themselves included), never add anyone.
+      // A new recovery code comes with its invite, created in the same batch.
+      function recoveryKeptOrReplaced(before, after) {
+        return (after.recoveryId == before.get('recoveryId', null) && after.recoveryCode == before.recoveryCode)
+          || (after.recoveryId != before.get('recoveryId', null)
+            && sealed(after.recoveryCode, 16)
+            && existsAfter(invitePath(after.recoveryId)));
+      }
+
+      // Rotation: the key version goes up by one, the old key is chained to the new one, and the recovery code
+      // (which unlocked the old key) is replaced.
+      function keyKeptOrRotated(before, after) {
+        let version = before.get('keyVersion', 0);
+        return (after.keyVersion == version && after.get('keyChain', {}) == before.get('keyChain', {}))
+          || (after.keyVersion == version + 1
+            && after.keyChain.diff(before.get('keyChain', {})).affectedKeys() == [string(version)].toSet()
+            && sealedKey(after.keyChain[string(version)])
+            && after.recoveryId != before.get('recoveryId', null));
+      }
+
+      // Members may rename, replace the recovery code, rotate the key, publish their own device key and remove
+      // members (themselves included); never add anyone or change someone else's name.
       function memberUpdate() {
         let before = resource.data;
         let after = request.resource.data;
+        let memberKeys = after.get('memberKeys', {}).diff(before.get('memberKeys', {}));
         return request.auth.uid in before.memberIds
-          && after.diff(before).affectedKeys().hasOnly(['name', 'memberIds', 'members', 'recoveryCode'])
-          && validName(after.name, 60)
+          && after.diff(before).affectedKeys().hasOnly(['name', 'memberIds', 'members', 'recoveryCode', 'recoveryId',
+              'keyVersion', 'keyChain', 'memberKeys', 'rotationNeeded'])
+          && sealed(after.name, 60)
           && after.memberIds.toSet().difference(before.memberIds.toSet()).size() == 0
           && membersConsistent(after)
-          && (after.recoveryCode == before.recoveryCode || existsAfter(invitePath(after.recoveryCode)));
+          && after.members.diff(before.members).addedKeys().size() == 0
+          && after.members.diff(before.members).changedKeys().size() == 0
+          && memberKeys.addedKeys().union(memberKeys.changedKeys()).hasOnly([request.auth.uid])
+          && (!(request.auth.uid in after.get('memberKeys', {})) || publicKey(after.memberKeys[request.auth.uid]))
+          && after.get('rotationNeeded', false) is bool
+          && recoveryKeptOrReplaced(before, after)
+          && keyKeptOrRotated(before, after);
       }
 
       // Joining: add only yourself, with the invite code recorded in your users doc in the same batch.
@@ -95,10 +156,12 @@ service cloud.firestore {
         let code = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.joinedWith;
         let invite = get(invitePath(code)).data;
         return !(request.auth.uid in before.memberIds)
-          && after.diff(before).affectedKeys().hasOnly(['memberIds', 'members'])
+          && after.diff(before).affectedKeys().hasOnly(['memberIds', 'members', 'memberKeys'])
           && after.memberIds.toSet() == before.memberIds.toSet().union([request.auth.uid].toSet())
           && after.members.diff(before.members).affectedKeys() == [request.auth.uid].toSet()
-          && validName(after.members[request.auth.uid], 40)
+          && sealed(after.members[request.auth.uid], 40)
+          && after.memberKeys.diff(before.get('memberKeys', {})).affectedKeys() == [request.auth.uid].toSet()
+          && publicKey(after.memberKeys[request.auth.uid])
           && membersConsistent(after)
           && invite.householdId == hid
           && (invite.expiresAt == null || invite.expiresAt > request.time);
@@ -107,23 +170,40 @@ service cloud.firestore {
       allow get: if signedIn() && request.auth.uid in resource.data.memberIds;
       allow list: if false;
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['name', 'memberIds', 'members', 'createdBy', 'createdAt', 'recoveryCode'])
-        && validName(request.resource.data.name, 60)
+        && request.resource.data.keys().hasOnly(['name', 'memberIds', 'members', 'createdBy', 'createdAt',
+            'recoveryCode', 'recoveryId', 'keyVersion', 'memberKeys'])
+        && sealed(request.resource.data.name, 60)
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid]
         && membersConsistent(request.resource.data)
-        && validName(request.resource.data.members[request.auth.uid], 40)
-        && existsAfter(invitePath(request.resource.data.recoveryCode));
+        && sealed(request.resource.data.members[request.auth.uid], 40)
+        && request.resource.data.keyVersion == 1
+        && publicKey(request.resource.data.memberKeys[request.auth.uid])
+        && sealed(request.resource.data.recoveryCode, 16)
+        && existsAfter(invitePath(request.resource.data.recoveryId));
       allow update: if signedIn() && (memberUpdate() || joinUpdate());
       allow delete: if false;
 
       // Everything inside a household (stores, items, trips, coupons, …) is for its members only.
       // `{collection}` is required: in rules v2 a bare `{document=**}` also matches zero segments, i.e. the
       // household document itself, which would let members bypass the update rules above.
-      // Stores and items are written only through their own rules below, which check their shape.
+      // Stores, items and keys are written only through their own rules below, which check their shape.
       match /{collection}/{document=**} {
         allow read: if isMemberOf(hid);
-        allow write: if isMemberOf(hid) && !(collection in ['stores', 'items']);
+        allow write: if isMemberOf(hid) && !(collection in ['stores', 'items', 'keys']);
+      }
+
+      // The household key delivered to one member's device key (ECDH + HKDF; only that device can open it). Any
+      // member delivers: at a rotation, or to someone who joined with a link from before one.
+      match /keys/{uid} {
+        allow create, update: if isMemberOf(hid)
+          && uid in getAfter(householdPath(hid)).data.memberIds
+          && request.resource.data.keys().hasOnly(['keyVersion', 'epk', 'key'])
+          && request.resource.data.keyVersion is int
+          && request.resource.data.keyVersion <= getAfter(householdPath(hid)).data.keyVersion
+          && publicKey(request.resource.data.epk)
+          && sealedKey(request.resource.data.key);
+        allow delete: if isMemberOf(hid);
       }
 
       // Times in stores and items are epoch milliseconds (numbers), written by the apps.
@@ -131,7 +211,7 @@ service cloud.firestore {
         function validStore(data) {
           return data.keys().hasOnly(['name', 'kind', 'includes', 'sortOrder', 'archived', 'walkOrder',
               'lastUsedAt', 'starter', 'createdAt', 'color', 'icon', 'location'])
-            && validName(data.name, 40)
+            && sealed(data.name, 40)
             && data.get('kind', 'CATEGORY') in ['CATEGORY', 'STORE']
             && data.get('includes', []) is list
             && data.get('archived', false) is bool
@@ -143,18 +223,12 @@ service cloud.firestore {
       }
 
       match /items/{itemId} {
-        function optionalText(data, field, maxLength) {
-          return !(field in data) || (data[field] is string && data[field].size() <= maxLength);
-        }
-
         function validItem(data) {
-          return data.keys().hasOnly(['name', 'nameKey', 'unit', 'defaultQty', 'note', 'barcodes', 'storeRules',
-              'stock', 'need', 'inCart', 'unavailableAt', 'purchaseCount', 'lastBoughtAt', 'lastBoughtStore',
-              'createdAt'])
-            && validName(data.name, 80)
-            && optionalText(data, 'nameKey', 80)
-            && optionalText(data, 'unit', 20)
-            && optionalText(data, 'note', 200)
+          return data.keys().hasOnly(['name', 'unit', 'defaultQty', 'note', 'barcodes', 'storeRules', 'stock', 'need',
+              'inCart', 'unavailableAt', 'purchaseCount', 'lastBoughtAt', 'lastBoughtStore', 'createdAt'])
+            && sealed(data.name, 80)
+            && optionalSealed(data, 'unit', 20)
+            && optionalSealed(data, 'note', 200)
             && data.get('storeRules', []) is list
             && data.get('need', {}) is map
             && data.get('purchaseCount', 0) is number;

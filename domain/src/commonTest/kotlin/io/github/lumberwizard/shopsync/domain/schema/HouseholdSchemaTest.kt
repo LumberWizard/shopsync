@@ -16,13 +16,29 @@ class HouseholdSchemaTest {
                 mapOf(
                     "name" to "בית כהן",
                     "memberIds" to listOf("b", "a"),
-                    "members" to mapOf("b" to "yoni", "a" to "Dana", "bad" to 3),
+                    "members" to mapOf("b" to "yoni", "a" to "Dana", "locked" to null),
                     "recoveryCode" to "AAAABBBBCCCCDDDD",
+                    "keyVersion" to 2L,
+                    "keyChain" to mapOf("1" to "e1.2:x", "bad" to "y"),
+                    "recoveryId" to "rid",
+                    "memberKeys" to mapOf("a" to "pk"),
+                    "rotationNeeded" to true,
                 ),
             )
         assertEquals("בית כהן", household?.name)
-        assertEquals(listOf(Member("a", "Dana"), Member("b", "yoni")), household?.members)
+        // A name that couldn't be opened shows as empty rather than hiding the member.
+        assertEquals(listOf(Member("locked", ""), Member("a", "Dana"), Member("b", "yoni")), household?.members)
         assertEquals("AAAABBBBCCCCDDDD", household?.recoveryCode)
+        val keys = household?.keys
+        assertEquals(2, keys?.keyVersion)
+        assertEquals(mapOf(1 to "e1.2:x"), keys?.keyChain)
+        assertEquals("rid", keys?.recoveryId)
+        assertEquals(mapOf("a" to "pk"), keys?.memberKeys)
+        assertEquals(true, keys?.rotationNeeded)
+    }
+
+    @Test fun aHouseholdFromBeforeEncryptionHasNoKeyVersion() {
+        assertEquals(0, HouseholdSchema.household("h", mapOf("name" to "x"))?.keys?.keyVersion)
     }
 
     @Test fun aMissingHouseholdIsNull() {
@@ -39,10 +55,12 @@ class HouseholdSchemaTest {
         // JavaScript hands numbers over as doubles.
         assertEquals(5L, HouseholdSchema.invite(mapOf("householdId" to "h", "expiresAt" to 5.0))?.expiresAtMillis)
         assertNull(HouseholdSchema.invite(mapOf("expiresAt" to 5L)))
+        val wrapped = HouseholdSchema.invite(mapOf("householdId" to "h", "wrappedKey" to "e1.1:w"))
+        assertEquals("e1.1:w", wrapped?.wrappedKey)
     }
 
     @Test fun readsTheUserRecord() {
-        assertEquals("h1", HouseholdSchema.user(mapOf("displayName" to "Dana", "householdId" to "h1")).householdId)
-        assertNull(HouseholdSchema.user(null).displayName)
+        assertEquals("h1", HouseholdSchema.user(mapOf("householdId" to "h1")).householdId)
+        assertNull(HouseholdSchema.user(null).householdId)
     }
 }
