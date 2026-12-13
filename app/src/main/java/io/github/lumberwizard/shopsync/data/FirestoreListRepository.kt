@@ -16,6 +16,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,13 +29,25 @@ class FirestoreListRepository
         private val db: FirebaseFirestore,
     ) : ListRepository {
         override fun stores(householdId: String): Flow<List<Store>> =
-            collection(householdId, HouseholdCollections.STORES).snapshots().map { snapshot ->
+            listen(householdId, HouseholdCollections.STORES).map { snapshot ->
                 snapshot.documents.map { ListSchema.store(it.id, it.plainData().orEmpty()) }
             }
 
         override fun items(householdId: String): Flow<List<Item>> =
-            collection(householdId, HouseholdCollections.ITEMS).snapshots().map { snapshot ->
+            listen(householdId, HouseholdCollections.ITEMS).map { snapshot ->
                 snapshot.documents.map { ListSchema.item(it.id, it.plainData().orEmpty()) }
+            }
+
+        /**
+         * A refused listener doesn't always mean removal: lists start as soon as this device's own create or join is
+         * written locally, which can be before the server has it. So let pending writes land and listen again; after
+         * a few refusals the session has noticed the removal.
+         */
+        private fun listen(householdId: String, name: String): Flow<QuerySnapshot> =
+            collection(householdId, name).snapshots().retryWhen { cause, attempt ->
+                val retry = attempt < MAX_LISTEN_RETRIES && cause.isPermissionDenied()
+                if (retry) db.waitForPendingWrites().await()
+                retry
             }
 
         override fun write(householdId: String, writes: List<DocWrite>) {
@@ -56,6 +70,7 @@ class FirestoreListRepository
 
         private companion object {
             const val TAG = "ShopSyncLists"
+            const val MAX_LISTEN_RETRIES = 3L
         }
     }
 

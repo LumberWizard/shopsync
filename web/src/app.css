@@ -170,3 +170,27 @@ dialog {
 dialog::backdrop {
   background: rgb(0 0 0 / 40%);
 }
+
+main.wide {
+  max-inline-size: 64rem;
+}
+
+/* Links that act as buttons (they navigate, so they stay links for middle-click and screen readers). */
+a.button {
+  display: inline-block;
+  padding: 0.55rem 1.1rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a.button.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+a.button.link {
+  border: none;
+  padding: 0.25rem 0.5rem;
+}

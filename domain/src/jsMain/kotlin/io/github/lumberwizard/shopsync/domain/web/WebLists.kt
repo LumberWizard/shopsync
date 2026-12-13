@@ -153,11 +153,19 @@ class WebLists {
 
     fun nextSortOrder(): Int = (stores.maxOfOrNull { it.sortOrder } ?: -1) + 1
 
-    fun newStore(name: String, kind: String, includes: Array<String>, nowMillis: Double, starter: String?): Any =
+    /** A new store at [sortOrder] (usually [nextSortOrder]); [starter] is its StarterStores key, if any. */
+    fun newStore(
+        name: String,
+        kind: String,
+        includes: Array<String>,
+        sortOrder: Int,
+        nowMillis: Double,
+        starter: String?,
+    ): Any =
         toJs(
             StoreWrites.newStore(
                 StoreDraft(name, kind(kind), includes.toSet(), starter),
-                nextSortOrder(),
+                sortOrder,
                 nowMillis.toLong(),
             ),
         )

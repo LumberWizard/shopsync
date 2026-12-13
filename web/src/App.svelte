@@ -1,27 +1,31 @@
 <script lang="ts">
   import LanguagePicker from './components/LanguagePicker.svelte';
-  import { direction, type MessageKey } from './lib/i18n';
+  import { direction } from './lib/i18n';
   import { joinCodeFromUrl } from './lib/joinLink';
+  import { Lists } from './lib/lists.svelte';
   import { i18n, t } from './lib/locale.svelte';
+  import { follow, go, href, router } from './lib/router.svelte';
   import { watchSession, type Session } from './lib/session';
-  import Home from './screens/Home.svelte';
   import Household from './screens/Household.svelte';
+  import AddItem from './screens/lists/AddItem.svelte';
+  import Home from './screens/lists/Home.svelte';
+  import Import from './screens/lists/Import.svelte';
+  import ItemDetail from './screens/lists/ItemDetail.svelte';
+  import StoreList from './screens/lists/StoreList.svelte';
+  import Stores from './screens/lists/Stores.svelte';
   import Onboarding from './screens/Onboarding.svelte';
   import Unavailable from './screens/Unavailable.svelte';
 
-  type Page = 'lists' | 'household';
-  const PATHS: Record<Page, string> = { lists: '/', household: '/household' };
-
-  const pageFor = (path: string): Page =>
-    path.replace(/\/$/, '') === PATHS.household ? 'household' : 'lists';
-
   let session = $state<Session>({ kind: 'loading' });
-  let page = $state<Page>(pageFor(location.pathname));
-  let notice = $state<MessageKey | null>(null);
+  // A notice belongs to the page it was shown on (`at`), or to every page until dismissed (`at` null).
+  let notice = $state<{ text: string; at: string | null } | null>(null);
+  const noticeText = $derived(
+    notice == null || (notice.at != null && notice.at !== href(router.route)) ? null : notice.text,
+  );
 
   // An invite link opened this page: hand the code to onboarding, or explain why it's ignored.
   const linkCode = joinCodeFromUrl(new URL(location.href));
-  if (linkCode != null) history.replaceState(null, '', PATHS.lists);
+  if (linkCode != null) go({ name: 'home' }, true);
   let pendingCode = $state<string | null>(linkCode);
   let onboardingCode = $state<string | null>(null);
 
@@ -40,12 +44,27 @@
       onboardingCode = null;
       if (pendingCode != null) {
         pendingCode = null;
-        notice = 'already_in_household';
+        notice = { text: t('already_in_household'), at: null };
       }
     } else if (session.kind === 'noHousehold' && pendingCode != null) {
       onboardingCode = pendingCode;
       pendingCode = null;
     }
+  });
+
+  // One set of list listeners per household and user; a household rename doesn't restart them.
+  const listsKey = $derived(session.kind === 'inHousehold' ? `${session.household.id}/${session.uid}` : null);
+  let lists = $state<Lists | null>(null);
+
+  $effect(() => {
+    if (listsKey == null) {
+      lists = null;
+      return;
+    }
+    const [householdId = '', uid = ''] = listsKey.split('/');
+    const next = new Lists(householdId, uid);
+    lists = next;
+    return next.start();
   });
 
   $effect(() => {
@@ -55,23 +74,7 @@
     document.title = t('app_name');
   });
 
-  $effect(() => {
-    const onPop = (): void => {
-      page = pageFor(location.pathname);
-    };
-    addEventListener('popstate', onPop);
-    return () => {
-      removeEventListener('popstate', onPop);
-    };
-  });
-
-  function navigate(event: MouseEvent, to: Page): void {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-    event.preventDefault();
-    if (page !== to) history.pushState(null, '', PATHS[to]);
-    page = to;
-    notice = null;
-  }
+  const onHouseholdPage = $derived(router.route.name === 'household');
 </script>
 
 <header class="bar">
@@ -79,19 +82,21 @@
   {#if session.kind === 'inHousehold'}
     <nav class="row" aria-label={t('app_name')}>
       <a
-        href={PATHS.lists}
-        aria-current={page === 'lists' ? 'page' : undefined}
+        href={href({ name: 'home' })}
+        aria-current={onHouseholdPage ? undefined : 'page'}
         onclick={(event) => {
-          navigate(event, 'lists');
+          notice = null;
+          follow({ name: 'home' })(event);
         }}
       >
         {t('nav_lists')}
       </a>
       <a
-        href={PATHS.household}
-        aria-current={page === 'household' ? 'page' : undefined}
+        href={href({ name: 'household' })}
+        aria-current={onHouseholdPage ? 'page' : undefined}
         onclick={(event) => {
-          navigate(event, 'household');
+          notice = null;
+          follow({ name: 'household' })(event);
         }}
       >
         {t('nav_household')}
@@ -101,9 +106,9 @@
   <LanguagePicker />
 </header>
 
-{#if notice}
+{#if noticeText}
   <div class="notice banner" role="status">
-    <span>{t(notice)}</span>
+    <span>{noticeText}</span>
     <button type="button" class="link" onclick={() => (notice = null)}>×</button>
   </div>
 {/if}
@@ -112,11 +117,28 @@
   <Unavailable onRetry={() => (attempt += 1)} />
 {:else if session.kind === 'noHousehold' && pendingCode == null}
   <Onboarding displayName={session.displayName} removed={session.removed} initialCode={onboardingCode} />
-{:else if session.kind === 'inHousehold'}
-  {#if page === 'household'}
+{:else if session.kind === 'inHousehold' && lists}
+  {@const route = router.route}
+  {#if route.name === 'household'}
     <Household uid={session.uid} household={session.household} />
+  {:else if route.name === 'stores'}
+    <Stores {lists} />
+  {:else if route.name === 'all'}
+    <StoreList {lists} storeId={null} />
+  {:else if route.name === 'store'}
+    {#key route.id}<StoreList {lists} storeId={route.id} />{/key}
+  {:else if route.name === 'add'}
+    <AddItem {lists} storeId={route.store} />
+  {:else if route.name === 'import'}
+    <Import
+      {lists}
+      storeId={route.store}
+      onAdded={(count) => (notice = { text: t('added_items', String(count)), at: href(router.route) })}
+    />
+  {:else if route.name === 'item'}
+    {#key route.id}<ItemDetail {lists} itemId={route.id} />{/key}
   {:else}
-    <Home householdName={session.household.name} />
+    <Home householdName={session.household.name} {lists} />
   {/if}
 {:else}
   <main aria-busy="true">
