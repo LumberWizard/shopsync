@@ -8,6 +8,7 @@ import io.github.lumberwizard.shopsync.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import kotlin.test.Test
@@ -35,10 +36,15 @@ class AppViewModelTest {
     fun `leaving a household starts a new onboarding episode`() =
         runTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.session.collect {} }
+            // runCurrent after each step: flatMapLatest hands values over between coroutines, and an unprocessed
+            // value would be conflated away by the next one.
             repository.sessionFlow.value = Session.NoHousehold("a", null)
+            runCurrent()
             assertEquals(0, viewModel.onboardingEpisode.value)
             repository.sessionFlow.value = Session.InHousehold("a", "Dana", household)
+            runCurrent()
             repository.sessionFlow.value = Session.NoHousehold("a", "Dana")
+            runCurrent()
             assertEquals(1, viewModel.onboardingEpisode.value)
         }
 
