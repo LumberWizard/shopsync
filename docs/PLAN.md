@@ -1,17 +1,20 @@
 # ShopSync: design and plan
 
-A household shopping-list app for Android. Items remember where they're bought; at a store you see only what to
-buy there. Optional stock tracking moves items onto the right lists by itself. Shared carts update stock when a
-trip ends, coupons remind you at the right store, and everything syncs live across the household's phones.
+A household shopping-list app for Android, with a web app for planning at home. Items remember where they're
+bought; at a store you see only what to buy there. Optional stock tracking moves items onto the right lists by
+itself. Shared carts update stock when a trip ends, coupons remind you at the right store, and everything syncs live
+across the household's phones and browsers.
 
-**Status:** milestone 1 done (project scaffold, CI, static analysis, core list rules). See [Milestones](#milestones).
+**Status:** milestones 1, 2 and 2.5 done (scaffold and static analysis; household setup; web foundation). See
+[Milestones](#milestones).
 
 ## Decisions
 
 | Topic | Decision |
 |---|---|
 | Backend | Firebase: Firestore (live sync, offline cache) + Auth, free Spark plan. No Cloud Functions. |
-| Identity | Anonymous per-device sign-in, no accounts. Join a household by QR invite; a recovery code covers losing every phone. |
+| Identity | Anonymous per-device (or per-browser) sign-in, no accounts. Join a household by QR invite or link; a recovery code covers losing every phone. |
+| Web | At-home planning in the browser: lists, stores, adding items, stock levels, coupons, household. Carts and trips, scanning, arrival reminders and photo OCR stay on the phone. Each milestone ships on both. |
 | Stores | Each item has stores/categories. A named store can *cover* categories ("Shufersal" covers "supermarket"). |
 | Stock | Optional per item, as a count with a unit or as levels (Out/Low/Half/Full). Per-store thresholds decide which lists it appears on. |
 | Shopping | Tap = into a shared cart; one confirm at the end updates stock. Live view of other shoppers' carts, same store or not. |
@@ -34,17 +37,38 @@ only), Tesseract4Android (Hebrew + English OCR), jsoup (recipe pages).
 
 **Modules**
 ```
-domain/   pure Kotlin/JVM: models and rules (list membership, ordering, search, parsers). No Android.
+domain/   Kotlin Multiplatform (JVM for the app, JavaScript for the web): models, rules (list membership,
+          ordering, search, parsers) and the Firestore schema (`schema/`: names and parsing). No Android.
 app/      Android app
   data/     Firestore refs, DTO mappers, repositories (Auth, Household, Store, Item, Trip, Coupon, Feedback)
   ui/       onboarding/, home/, storelist/, additem/, itemdetail/, pantry/, stores/, coupons/, household/,
             feedback/, theme/
   di/       Hilt modules
-firestore.rules, firestore.indexes.json, firebase.json, rules-tests/   (security rules + emulator tests)
+web/      web app: Vite + Svelte 5 + TypeScript (strict), Firebase JS SDK; e2e/ tests on the emulators
+firestore.rules, firestore.indexes.json, firebase.json, rules-tests/   (security rules + emulator tests; Hosting)
 tools/feedback-sync/                                                    (Node + firebase-admin)
-.github/workflows/  android.yml (CI), release.yml (tags), feedback-to-issues.yml (cron)
+.github/workflows/  android.yml (CI), firebase.yml (rules + web: test, deploy), release.yml (tags),
+                    feedback-to-issues.yml (cron)
 ```
-Rules that can be expressed without Android live in `domain/` so they're unit-tested on the JVM.
+Rules that can be expressed without Android live in `domain/`, so they're unit-tested on the JVM and in JavaScript
+(the same tests run on both) and the app and the web can't disagree about which list an item is on.
+
+**Web app** (`web/`): the same Firestore data and security rules as the app, through the Firebase JS SDK.
+- **Shared code:** list rules, search, invite codes, join links and document parsing come from `domain/`, compiled
+  to an ES module with TypeScript types (`./gradlew :domain:jsNodeProductionLibraryDistribution`, or
+  `npm run domain`). Collection and field names come from `schema/`, so neither client can drift from the other.
+- **Hosting:** Firebase Hosting's free address per project: `shopsync-dev.web.app` (dev) and
+  `shopsync-prod-9e792.web.app` (prod). The page reads its project config from Hosting's reserved
+  `/__/firebase/init.json`, so one build serves both and no config is committed. Deployed by the Firebase workflow
+  with the rules: dev from any branch, prod from `main`.
+- **Sign-in:** anonymous, kept per browser. A browser is a household member like a phone.
+- **Invite links** are `https://<site>/join?code=…`. On a phone with the app they open the app (Android App Links,
+  verified by `/.well-known/assetlinks.json`, written at deploy time for the debug key on dev and the release key on
+  prod); anywhere else they open the web page. Old `shopsync://join` links still work in the app.
+- **Security headers** (`firebase.json`): a strict Content-Security-Policy (own scripts and styles only; connections
+  only to Firestore and Firebase Auth; no frames), `nosniff`, `Referrer-Policy: strict-origin`, a locked-down
+  Permissions-Policy. No third-party scripts. The end-to-end tests run under the same headers.
+- **Languages:** English and Hebrew from the browser's languages, with a switcher; `<html dir>` follows.
 
 **Firebase projects:** `shopsync-dev` for debug builds, a prod project for release builds, so testing never touches
 the household's real data. Their `google-services.json` files are written by CI from secrets into `app/src/debug/`
@@ -69,10 +93,13 @@ All of these run in CI on every push and fail the build on any finding:
 | detekt + Compose rules | Static analysis: complexity, bugs, style, Compose conventions; also with type resolution | `./gradlew detekt detektMain detektTest` |
 | Android Lint (all checks on, warnings are errors) | Android API misuse, resources, translations, accessibility, security | `./gradlew :app:lintDebug` |
 | Kotlin compiler | All warnings are errors | any build |
-| actionlint | GitHub Actions workflow files | `actionlint` |
+| actionlint, shellcheck | GitHub Actions workflow files, CI scripts | `actionlint`, `shellcheck .github/scripts/*.sh` |
+| ESLint (typescript-eslint strict, type-checked; Svelte plugin) | Web: bugs, unsafe types, Svelte conventions; zero warnings allowed | `npm run lint` in `web/` |
+| Prettier | Web formatting | `npm run lint` (`npm run format` fixes) |
+| svelte-check (TypeScript strict) | Web types, including templates; warnings are errors | `npm run check` |
 
-Dependabot opens weekly PRs for Gradle dependencies and GitHub Actions, so lint doesn't need to fail on new
-versions. Shortcut for nearly everything: `./gradlew check` (the CI command adds the type-resolved detekt tasks).
+Dependabot opens weekly PRs for Gradle and npm dependencies and GitHub Actions, so lint doesn't need to fail on new
+versions. Shortcut for nearly everything on the Kotlin side: `./gradlew check`.
 
 ## Data model (Firestore)
 ```
@@ -126,7 +153,8 @@ dragging a row sets its position by hand. Each store learns separately.
 
 ### Household and identity
 1. First launch signs in anonymously and asks only for a name (shown as "in Dana's cart").
-2. **Create household**, or **Join** by scanning a QR code or opening a `shopsync://join?code=…` link.
+2. **Create household**, or **Join** by scanning a QR code or opening a `https://<site>/join?code=…` link (or
+   typing the code). The web app does the same, minus scanning.
 3. Household screen: invite (QR + share link, valid 24 h), members (remove stale devices), recovery code.
 4. A reinstall or new phone gets a new anonymous identity: scan an invite from any member again.
 5. **Recovery code**: one non-expiring invite, shown as text and QR ("keep this somewhere safe"); regenerating it
@@ -257,6 +285,10 @@ No GitHub token ships in the APK (it could be extracted). Firestore is the outbo
 | Household | Members, invite QR, recovery code, leave |
 | Settings | My feedback, export/import, updates, about |
 
+**Web:** the same screens for at-home work, in a wider layout: onboarding (code or link), Home, store lists (read
+and edit, others' carts shown live and read-only), add item with paste and recipe links, item detail, pantry
+without scanning, stores without location reminders, coupons, household, feedback. Each arrives with its milestone.
+
 ## Security rules
 - Read/write `households/{hid}/**` only if `request.auth.uid` is in that household's `memberIds`. Members may rename
   the household, rotate the recovery code and remove members, but never add anyone.
@@ -271,7 +303,8 @@ No GitHub token ships in the APK (it could be extracted). Firestore is the outbo
   after the write.
 - Feedback: members may only *create*, with their own uid, text ≤ 4000 chars, at most one per minute (via
   `users/{uid}.lastFeedbackAt`). Only the sync service account updates it.
-- Tested with `@firebase/rules-unit-testing` against the emulator in CI.
+- Tested with `@firebase/rules-unit-testing` against the emulator in CI; the web app's end-to-end tests also
+  exercise them through a real client.
 - **App Check** (milestone 5, once the release key exists): Play Integrity provider configured for an app
   distributed outside Google Play: "recognized by Play" and "licensed" not required, device integrity as the
   minimum, signing certificate SHA-256 registered. Debug builds use the App Check debug provider.
@@ -279,29 +312,45 @@ No GitHub token ships in the APK (it could be extracted). Firestore is the outbo
 ## Milestones
 Ordered so the household can start using the app, and reporting problems, as early as possible.
 
+From 2.5 on, each milestone ships on the phone and the web together; the **Web** line says what the web gets.
+
 1. ✅ **Scaffold**: Gradle project, CI, linters and static analysis, `domain` list rules, search and name matching.
-2. **Foundation**: dev/prod Firebase wiring, anonymous auth, household create/join, invites, recovery code, rules
+2. ✅ **Foundation**: dev/prod Firebase wiring, anonymous auth, household create/join, invites, recovery code, rules
    with emulator tests, crash capture to a local file.
+
+2.5 ✅ **Web foundation**: `domain` as Kotlin Multiplatform with the Firestore schema; the web app (onboarding,
+household page, English and Hebrew) on Firebase Hosting; https invite links with Android App Links; web linting,
+type checks, unit tests and end-to-end tests on the emulators; deploys with the rules.
+
 3. **Lists**: stores manager, item catalog, add item, paste/share import, store list.
+   **Web:** lists per store, stores manager, add item, paste import; live updates, others' carts shown read-only.
 4. **Trips**: cart, shared and concurrent trips with `inCart` marks, Shopping now strip, *Not here*, learned order,
    finish sheet, undo, forgotten trips.
+   **Web:** a read-only Shopping now view of active trips.
 5. **Release + feedback** (first version for daily use): release workflow, update check, What's new, feedback,
    crash and feedback sync to issues, My feedback.
+   **Web:** feedback form and web crash reports into the same pipeline; What's new.
    - **Before merging the feedback workflow: ask the owner to grant the prod `github-actions` service account
      Cloud Datastore User** (deliberately not granted earlier: it allows reading all prod data). The workflow's
      first step reads the feedback collection once and, on `PERMISSION_DENIED`, fails with an error naming that
      role and linking SETUP.md, so a missed grant can't fail silently.
+   - **With the release key: set the repository variable `RELEASE_CERT_SHA256`** so prod invite links open the
+     app (see SETUP.md).
 6. **Stock**: tracking, thresholds, pantry, badges, scan at home; confirm updates stock.
+   **Web:** stock levels and thresholds, pantry (no scanning).
 7. **Coupons + arrival reminders**.
+   **Web:** coupons (no arrival reminders).
 8. **Recipes, backup, polish**: recipe import (links and cookbook photos), export/import, history screen, offline
    indicator, per-store home-screen shortcuts.
+   **Web:** recipe links, export and import.
 
 ## One-time setup (by the owner)
 Step by step in [SETUP.md](SETUP.md):
-1. Two Firebase projects (dev, prod) with Anonymous sign-in and Firestore enabled.
+1. Two Firebase projects (dev, prod) with Anonymous sign-in and Firestore enabled, and a Web app registered in
+   each.
 2. GitHub secrets: `GOOGLE_SERVICES_JSON_DEV` / `_PROD`, `FIREBASE_SA_DEV` / `_PROD` (service accounts that let CI
-   deploy rules; prod's also reads feedback from milestone 5), and the release keystore with its passwords
-   (milestone 5).
+   deploy rules and the web app, with the Firebase Hosting Admin role; prod's also reads feedback from milestone 5),
+   and the release keystore with its passwords (milestone 5).
 3. Scheduled workflows run only from `main`; GitHub disables them after 60 days without repository activity.
 
 ## Verification
@@ -312,10 +361,14 @@ Step by step in [SETUP.md](SETUP.md):
   list, ingredient and ingredient-line parsers, and crash signatures.
 - Compose UI tests (Robolectric) for store list → cart → finish, in LTR and RTL.
 - Security rules tests (members vs others; valid, expired and foreign invites; feedback limits).
+- Web: unit tests (string catalogs match, join links, the shared domain from JavaScript) and Playwright end-to-end
+  tests against the Auth and Firestore emulators under the live site's headers: create and join in two browsers,
+  live member lists, expired and invalid codes, removal (with the recovery code replaced), reload, leaving, Hebrew.
 - Feedback sync tests against the emulator with a mocked GitHub API (filing, retry deduplication, close sync).
 
 **Manual, on two phones, as each milestone lands:**
-- Create a household on A, join on B with the QR code; an item added on A appears on B.
+- Create a household on A, join on B with the QR code; an item added on A appears on B, and on the web.
+- Scanning an invite QR with the phone's camera opens the app (App Link verified), or the web page without it.
 - B offline adds to its cart, reconnects, and A sees it. A and B at one store share a cart; A finishes and B's
   screen clears.
 - A at wholesale and B at the supermarket: each sees the other in the strip and "In A's cart" tags; both finish

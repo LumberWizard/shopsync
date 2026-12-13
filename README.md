@@ -1,41 +1,55 @@
 # ShopSync
 
-A household shopping-list app for Android. Items remember which stores or categories they're bought at; pick a
-store and see only what to buy there. Optional stock tracking moves items onto lists automatically, shared carts
-update stock when a trip finishes, coupons remind you at the right store, and everything syncs live across the
-household.
+A household shopping-list app for Android, with a web app for planning at home. Items remember which stores or
+categories they're bought at; pick a store and see only what to buy there. Optional stock tracking moves items onto
+lists automatically, shared carts update stock when a trip finishes, coupons remind you at the right store, and
+everything syncs live across the household.
 
 The full design is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Layout
-- `domain/`: pure Kotlin (JVM) models and rules: which items show on which store's list, name normalization
-  (including Hebrew), autocomplete. Unit tested, no Android dependency.
+- `domain/`: Kotlin Multiplatform models and rules, shared by the app (JVM) and the web (JavaScript): which items
+  show on which store's list, name normalization (including Hebrew), autocomplete, invite codes and links, and the
+  Firestore schema. The same tests run on both platforms.
 - `app/`: the Android app (Jetpack Compose, Material 3, Hilt).
+- `web/`: the web app (Svelte 5, TypeScript, Firebase JS SDK), served by Firebase Hosting at
+  [shopsync-dev.web.app](https://shopsync-dev.web.app) (dev) and
+  [shopsync-prod-9e792.web.app](https://shopsync-prod-9e792.web.app) (prod).
+- `firestore.rules`, `rules-tests/`: the security rules and their emulator tests; `firebase.json`: rules, Hosting
+  and its security headers, emulators.
 
 ## Code quality
 Every push runs ktlint (via Spotless), detekt with the Compose rules, Android Lint with all checks and warnings as
-errors, Kotlin warnings as errors, and actionlint on the workflows. Formatting settings live in `.editorconfig`,
-detekt overrides in `config/detekt/detekt.yml`.
+errors, Kotlin warnings as errors, and actionlint and shellcheck on the workflows. The web app gets ESLint
+(type-checked, zero warnings), Prettier, svelte-check with warnings as errors, unit tests, and end-to-end tests in a
+browser against the Firebase emulators. Formatting settings live in `.editorconfig`, detekt overrides in
+`config/detekt/detekt.yml`.
 
 ```bash
 ./gradlew spotlessApply
 ```
 
 ```bash
-./gradlew check :domain:detektMain :domain:detektTest :app:detektMain
+./gradlew check
+```
+
+In `web/` (after `npm run domain` and `npm ci`):
+
+```bash
+npm run lint && npm run check && npm test && npm run e2e
 ```
 
 ## Building
 CI (GitHub Actions) runs the tests and lint and builds a debug APK on every push. You can download the APK from
-the run's artifacts.
+the run's artifacts. The Firebase workflow tests the rules and the web app and deploys both.
 
 Locally, with the Android SDK installed:
 
 ```bash
-./gradlew :domain:test :app:assembleDebug
+./gradlew check :app:assembleDebug
 ```
 
 ## Status
-Milestone 1 (scaffold, CI, static analysis, core list rules) is done. Milestone 2 (anonymous sign-in, creating and
-joining a household, invites, recovery code, security rules) is built; it reaches Firebase once the secrets in
-[docs/SETUP.md](docs/SETUP.md) are added. Store lists come next.
+Milestones 1 (scaffold, static analysis, core list rules), 2 (anonymous sign-in, creating and joining a household,
+invites, recovery code, security rules) and 2.5 (the web app's foundation: the same household setup in the browser,
+https invite links that open the app) are done. Store lists come next, on the phone and the web.

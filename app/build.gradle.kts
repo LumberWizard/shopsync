@@ -76,6 +76,9 @@ android {
                 // Off by default; it flags gRPC (under Firestore) for JNDI DNS code that never runs on Android, and
                 // lint.xml ignores don't reach jars in the Gradle cache. Our own code compiles against android.jar.
                 "InvalidPackage",
+                // Fetches assetlinks.json from the live site, so it fails before the first Hosting deploy and for
+                // prod until the release key exists. The Firebase workflow publishes the file; a phone verifies it.
+                "AppLinksAutoVerify",
             )
     }
 }

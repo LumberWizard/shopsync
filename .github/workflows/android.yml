@@ -41,13 +41,13 @@ jobs:
           GOOGLE_SERVICES_JSON_PROD: ${{ secrets.GOOGLE_SERVICES_JSON_PROD }}
         run: .github/scripts/write-google-services.sh
 
-      # One run so every tool reports, even when an earlier one fails:
-      # ktlint (spotlessCheck), detekt with and without type resolution, Android Lint, unit tests, debug APK.
+      # One run so every tool reports, even when an earlier one fails: `check` covers ktlint (spotlessCheck), every
+      # detekt task (with and without type resolution), the shared module's lint and its JVM and JavaScript tests,
+      # and the app's unit tests. Then the app's Android Lint and the debug APK.
       - name: Check and build
         run: >-
           ./gradlew --continue
           check
-          :domain:detektMain :domain:detektTest :app:detektMain
           :app:lintDebug
           :app:assembleDebug
 
@@ -57,7 +57,7 @@ jobs:
         run: find app/build -name 'lint-results-*.txt' -exec cat {} +
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: shopsync-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -65,7 +65,7 @@ jobs:
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: reports
           path: |

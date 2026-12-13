@@ -21,3 +21,7 @@ indent_size = 2
 
 [*.xml]
 indent_size = 4
+
+[web/**.{ts,js,svelte,html,css}]
+indent_size = 2
+max_line_length = 110
