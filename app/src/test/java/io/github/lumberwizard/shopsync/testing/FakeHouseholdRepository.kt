@@ -2,9 +2,11 @@ package io.github.lumberwizard.shopsync.testing
 
 import io.github.lumberwizard.shopsync.data.HouseholdRepository
 import io.github.lumberwizard.shopsync.data.Invite
+import io.github.lumberwizard.shopsync.data.JoinRequest
 import io.github.lumberwizard.shopsync.data.JoinResult
 import io.github.lumberwizard.shopsync.data.ServerException
 import io.github.lumberwizard.shopsync.data.Session
+import io.github.lumberwizard.shopsync.domain.household.Household
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -27,8 +29,9 @@ class FakeHouseholdRepository : HouseholdRepository {
         record("create($displayName, $householdName)")
     }
 
-    override suspend fun join(displayName: String, code: String): JoinResult {
-        record("join($displayName, $code)")
+    override suspend fun join(displayName: String, request: JoinRequest): JoinResult {
+        val key = request.key?.let { ", key v${it.version}" }.orEmpty()
+        record("join($displayName, ${request.code}$key)")
         return joinResult
     }
 
@@ -37,12 +40,17 @@ class FakeHouseholdRepository : HouseholdRepository {
         return nextInvite
     }
 
-    override suspend fun regenerateRecoveryCode(householdId: String, oldCode: String) {
-        record("regenerate($householdId, $oldCode)")
+    override suspend fun makeTypable(invite: Invite): Invite {
+        record("makeTypable(${invite.code})")
+        return invite.copy(typable = true)
     }
 
-    override suspend fun removeMember(householdId: String, uid: String, recoveryCode: String) {
-        record("remove($householdId, $uid, $recoveryCode)")
+    override suspend fun regenerateRecoveryCode(household: Household) {
+        record("regenerate(${household.id})")
+    }
+
+    override suspend fun removeMember(householdId: String, uid: String) {
+        record("remove($householdId, $uid)")
     }
 
     override suspend fun leave(householdId: String) {

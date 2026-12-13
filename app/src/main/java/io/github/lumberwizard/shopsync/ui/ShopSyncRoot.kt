@@ -149,6 +149,7 @@ private fun MainNavHost(
             HomeRoute(
                 scope = scope,
                 householdName = session.household.name,
+                locked = session.household.locked,
                 actions =
                     HomeActions(
                         onOpenStore = { id -> navController.navigate(storeRoute(id)) },

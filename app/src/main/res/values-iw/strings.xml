@@ -44,7 +44,7 @@
     <string name="invite_title">הזמנת מישהו</string>
     <string name="invite_body">אפשר לסרוק את הקוד הזה במצלמה או ב-ShopSync, או לשתף את הקישור. הוא תקף ל-24 שעות.</string>
     <string name="invite_qr_description">קוד QR של ההזמנה</string>
-    <string name="invite_share_text">הצטרפו למשק הבית שלנו ב-ShopSync: %1$s\nאו הזינו את הקוד %2$s</string>
+    <string name="invite_share_text">הצטרפו למשק הבית שלנו ב-ShopSync: %1$s</string>
     <string name="action_create_invite">יצירת הזמנה</string>
     <string name="action_share">שיתוף</string>
     <string name="recovery_title">קוד שחזור</string>
@@ -126,4 +126,9 @@
     <string name="archived_header">בארכיון</string>
     <string name="action_move_up">הזזה למעלה</string>
     <string name="action_move_down">הזזה למטה</string>
+    <string name="error_code_needs_link">ההזמנה הזו עובדת רק מהקישור או מקוד ה-QR שלה. אפשר לפתוח את הקישור, או לבקש שיציגו קוד להקלדה.</string>
+    <string name="invite_body_typed">אפשר גם להקליד את הקוד הזה ב-ShopSync. הוא תקף 24 שעות.</string>
+    <string name="action_show_typed_code">להציג קוד להקלדה במקום</string>
+    <string name="household_locked">ממתינים למפתח של משק הבית ממכשיר של חבר אחר. הרשימות יופיעו כשיגיע.</string>
+    <string name="lists_unreadable">חלק מהפריטים עדיין מסתנכרנים ממכשיר אחר.</string>
 </resources>

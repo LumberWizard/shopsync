@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.lumberwizard.shopsync.data.HouseholdRepository
+import io.github.lumberwizard.shopsync.data.JoinRequest
 import io.github.lumberwizard.shopsync.data.Session
 import io.github.lumberwizard.shopsync.domain.household.JoinLink
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,17 +67,19 @@ class AppViewModel
             }
         }
 
-        private val pendingJoinCode = MutableStateFlow<String?>(null)
+        private val pendingJoinCode = MutableStateFlow<JoinRequest?>(null)
 
-        /** A join code from a `shopsync://join` link, until onboarding takes it. */
-        val joinCode: StateFlow<String?> = pendingJoinCode.asStateFlow()
+        /** A join code from an invite link, with the household key its fragment carries, until onboarding takes it. */
+        val joinCode: StateFlow<JoinRequest?> = pendingJoinCode.asStateFlow()
 
         fun retry() {
             attempts.update { it + 1 }
         }
 
         fun onLink(link: String?) {
-            link?.let(JoinLink::parse)?.let { pendingJoinCode.value = it }
+            if (link == null) return
+            val code = JoinLink.parse(link) ?: return
+            pendingJoinCode.value = JoinRequest(code, JoinLink.parseKey(link))
         }
 
         fun consumeJoinCode() {

@@ -1,7 +1,9 @@
 package io.github.lumberwizard.shopsync.ui.onboarding
 
+import io.github.lumberwizard.shopsync.data.JoinRequest
 import io.github.lumberwizard.shopsync.data.JoinResult
 import io.github.lumberwizard.shopsync.data.OfflineException
+import io.github.lumberwizard.shopsync.domain.crypto.LinkKey
 import io.github.lumberwizard.shopsync.testing.FakeHouseholdRepository
 import io.github.lumberwizard.shopsync.testing.MainDispatcherRule
 import org.junit.Rule
@@ -76,8 +78,32 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `a scanned link carries its key into the join`() {
+        val key = LinkKey(1, ByteArray(32))
+        send(
+            OnboardingEvent.NameChange("Yoni"),
+            OnboardingEvent.Scanned("https://shopsync-dev.web.app/join?code=ABCDEFGHJKMN#k=${key.encode()}"),
+        )
+        assertEquals(listOf("join(Yoni, ABCDEFGHJKMN, key v1)"), repository.calls)
+    }
+
+    @Test
+    fun `editing a link code drops its key`() {
+        viewModel.prefillCode(JoinRequest("ABCDEFGHJKMN", LinkKey(1, ByteArray(32))))
+        send(OnboardingEvent.NameChange("Yoni"), OnboardingEvent.CodeChange("ABCDEFGHJKMP"), OnboardingEvent.Join)
+        assertEquals(listOf("join(Yoni, ABCDEFGHJKMP)"), repository.calls)
+    }
+
+    @Test
+    fun `a typed code without a key asks for the link`() {
+        repository.joinResult = JoinResult.NEEDS_LINK
+        send(OnboardingEvent.CodeChange("ABCDEFGHJKMN"), OnboardingEvent.Join)
+        assertEquals(OnboardingError.NEEDS_LINK, viewModel.state.value.error)
+    }
+
+    @Test
     fun `a link code skips the choice once the name is in`() {
-        viewModel.prefillCode("ABCDEFGHJKMN")
+        viewModel.prefillCode(JoinRequest("ABCDEFGHJKMN"))
         assertEquals(OnboardingStep.NAME, viewModel.state.value.step)
         send(OnboardingEvent.NameChange("Yoni"), OnboardingEvent.Continue)
         assertEquals(OnboardingStep.JOIN, viewModel.state.value.step)

@@ -39,6 +39,9 @@ data class HouseholdUiState(
 sealed interface HouseholdEvent {
     data object CreateInvite : HouseholdEvent
 
+    /** Reveals the invite's code for typing, which puts the household key (wrapped by the code) on the invite. */
+    data object ShowTypedCode : HouseholdEvent
+
     data class Request(
         val confirm: PendingConfirm,
     ) : HouseholdEvent
@@ -61,6 +64,7 @@ class HouseholdViewModel
         fun onEvent(event: HouseholdEvent, household: Household) {
             when (event) {
                 HouseholdEvent.CreateInvite -> createInvite(household)
+                HouseholdEvent.ShowTypedCode -> showTypedCode()
                 is HouseholdEvent.Request -> mutableState.update { it.copy(confirm = event.confirm, error = null) }
                 HouseholdEvent.Confirm -> confirm(household)
                 HouseholdEvent.Dismiss -> mutableState.update { it.copy(confirm = null, error = null) }
@@ -74,17 +78,26 @@ class HouseholdViewModel
             }
         }
 
+        private fun showTypedCode() {
+            val invite = state.value.invite ?: return
+            if (invite.typable) return
+            runBusy {
+                val typable = repository.makeTypable(invite)
+                mutableState.update { it.copy(invite = typable) }
+            }
+        }
+
         private fun confirm(household: Household) {
             val pending = state.value.confirm ?: return
             mutableState.update { it.copy(confirm = null) }
             runBusy {
                 when (pending) {
                     is PendingConfirm.RemoveMember -> {
-                        repository.removeMember(household.id, pending.member.uid, household.recoveryCode)
+                        repository.removeMember(household.id, pending.member.uid)
                     }
 
                     PendingConfirm.RegenerateRecovery -> {
-                        repository.regenerateRecoveryCode(household.id, household.recoveryCode)
+                        repository.regenerateRecoveryCode(household)
                     }
 
                     PendingConfirm.Leave -> {

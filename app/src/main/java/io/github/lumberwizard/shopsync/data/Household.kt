@@ -1,5 +1,7 @@
 package io.github.lumberwizard.shopsync.data
 
+import io.github.lumberwizard.shopsync.domain.crypto.InviteSecret
+import io.github.lumberwizard.shopsync.domain.crypto.LinkKey
 import io.github.lumberwizard.shopsync.domain.household.Household
 import kotlinx.coroutines.flow.Flow
 
@@ -17,6 +19,7 @@ sealed interface Session {
         val removed: Boolean = false,
     ) : Session
 
+    /** [Household.locked] is set while this device lacks the household's current key. */
     data class InHousehold(
         val uid: String,
         val displayName: String,
@@ -24,12 +27,27 @@ sealed interface Session {
     ) : Session
 }
 
+/** A code to join with, and the household key when it came in a link's fragment. */
+data class JoinRequest(
+    val code: String,
+    val key: LinkKey? = null,
+)
+
+/**
+ * A fresh invite. Its link carries [linkKey]; the code alone works only once [typable] (its invite then holds the
+ * household key wrapped by the code).
+ */
 data class Invite(
     val code: String,
     val expiresAtMillis: Long,
+    val linkKey: LinkKey? = null,
+    val typable: Boolean = false,
+    val householdId: String = "",
+    val secret: InviteSecret? = null,
 )
 
-enum class JoinResult { JOINED, INVALID_CODE, NOT_FOUND, EXPIRED, REFUSED }
+/** NEEDS_LINK: a typed code whose invite was shared only as a link or QR code, so it holds no key. */
+enum class JoinResult { JOINED, INVALID_CODE, NOT_FOUND, EXPIRED, REFUSED, NEEDS_LINK }
 
 /** A server operation failed. Repositories wrap Firebase errors in this so callers needn't know about Firebase. */
 open class ServerException(
@@ -52,14 +70,18 @@ interface HouseholdRepository {
 
     suspend fun create(displayName: String, householdName: String)
 
-    suspend fun join(displayName: String, code: String): JoinResult
+    suspend fun join(displayName: String, request: JoinRequest): JoinResult
 
     suspend fun createInvite(householdId: String): Invite
 
-    suspend fun regenerateRecoveryCode(householdId: String, oldCode: String)
+    /** "Show a code to type instead": puts the household key, wrapped by the code, on the invite. */
+    suspend fun makeTypable(invite: Invite): Invite
 
-    /** Also replaces the recovery code ([recoveryCode] is the current one), since the removed member has seen it. */
-    suspend fun removeMember(householdId: String, uid: String, recoveryCode: String)
+    suspend fun regenerateRecoveryCode(household: Household)
 
+    /** Rotates the household key in the same write, which also replaces the recovery code the member saw. */
+    suspend fun removeMember(householdId: String, uid: String)
+
+    /** Asks the remaining members' devices to rotate the key. */
     suspend fun leave(householdId: String)
 }

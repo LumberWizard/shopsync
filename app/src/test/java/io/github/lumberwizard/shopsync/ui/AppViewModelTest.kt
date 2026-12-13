@@ -1,6 +1,8 @@
 package io.github.lumberwizard.shopsync.ui
 
+import io.github.lumberwizard.shopsync.data.JoinRequest
 import io.github.lumberwizard.shopsync.data.Session
+import io.github.lumberwizard.shopsync.domain.crypto.LinkKey
 import io.github.lumberwizard.shopsync.domain.household.Household
 import io.github.lumberwizard.shopsync.domain.household.Member
 import io.github.lumberwizard.shopsync.testing.FakeHouseholdRepository
@@ -28,9 +30,16 @@ class AppViewModelTest {
     @Test
     fun `join links leave their code until it is taken`() {
         viewModel.onLink("shopsync://join?code=abcd-efgh-jkmn")
-        assertEquals("ABCDEFGHJKMN", viewModel.joinCode.value)
+        assertEquals(JoinRequest("ABCDEFGHJKMN"), viewModel.joinCode.value)
         viewModel.consumeJoinCode()
         assertNull(viewModel.joinCode.value)
+    }
+
+    @Test
+    fun `join links keep the household key from their fragment`() {
+        val key = LinkKey(2, ByteArray(32) { it.toByte() })
+        viewModel.onLink("https://shopsync-dev.web.app/join?code=ABCDEFGHJKMN#k=${key.encode()}")
+        assertEquals(JoinRequest("ABCDEFGHJKMN", key), viewModel.joinCode.value)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

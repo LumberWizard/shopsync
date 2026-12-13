@@ -37,18 +37,19 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import io.github.lumberwizard.shopsync.R
+import io.github.lumberwizard.shopsync.data.JoinRequest
 import io.github.lumberwizard.shopsync.ui.theme.ShopSyncTheme
 
 /**
  * [episode] changes each time the user arrives here from a household, which starts the flow afresh.
- * [joinCode] comes from a `shopsync://join` link; [onJoinCodeTake] tells the caller it was applied.
+ * [joinCode] comes from an invite link, with its household key; [onJoinCodeTake] tells the caller it was applied.
  * [removed] shows a notice when another member just removed this user.
  */
 @Composable
 fun OnboardingRoute(
     episode: Int,
     initialName: String?,
-    joinCode: String?,
+    joinCode: JoinRequest?,
     removed: Boolean,
     onJoinCodeTake: () -> Unit,
     modifier: Modifier = Modifier,
@@ -213,6 +214,7 @@ private fun OnboardingError.message(): Int =
         OnboardingError.NOT_FOUND -> R.string.error_code_not_found
         OnboardingError.EXPIRED -> R.string.error_code_expired
         OnboardingError.REFUSED -> R.string.error_join_refused
+        OnboardingError.NEEDS_LINK -> R.string.error_code_needs_link
         OnboardingError.SCANNER_UNAVAILABLE -> R.string.error_scanner_unavailable
         OnboardingError.GENERIC -> R.string.error_generic
     }

@@ -33,7 +33,7 @@ class HouseholdViewModelTest {
         send(HouseholdEvent.Request(PendingConfirm.RemoveMember(yoni)))
         assertTrue(repository.calls.isEmpty())
         send(HouseholdEvent.Confirm)
-        assertEquals(listOf("remove(h1, b, 0123456789ABCDEF)"), repository.calls)
+        assertEquals(listOf("remove(h1, b)"), repository.calls)
         assertNull(viewModel.state.value.confirm)
     }
 
@@ -49,7 +49,19 @@ class HouseholdViewModelTest {
     fun `regenerating replaces the current recovery code`() {
         send(HouseholdEvent.Request(PendingConfirm.RegenerateRecovery))
         send(HouseholdEvent.Confirm)
-        assertEquals(listOf("regenerate(h1, 0123456789ABCDEF)"), repository.calls)
+        assertEquals(listOf("regenerate(h1)"), repository.calls)
+    }
+
+    @Test
+    fun `showing the typed code makes the invite typable`() {
+        send(HouseholdEvent.CreateInvite)
+        send(HouseholdEvent.ShowTypedCode)
+        assertEquals(listOf("createInvite(h1)", "makeTypable(ABCDEFGHJKMN)"), repository.calls)
+        assertEquals(
+            true,
+            viewModel.state.value.invite
+                ?.typable,
+        )
     }
 
     @Test

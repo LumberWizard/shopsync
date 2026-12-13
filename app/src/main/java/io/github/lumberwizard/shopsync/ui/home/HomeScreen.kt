@@ -47,17 +47,27 @@ fun HomeRoute(
     householdName: String,
     actions: HomeActions,
     modifier: Modifier = Modifier,
+    locked: Boolean = false,
     viewModel: HomeViewModel =
         hiltViewModel<HomeViewModel, HomeViewModel.Factory>(key = scope.householdId) { it.create(scope) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HomeScreen(householdName = householdName, state = state, actions = actions, modifier = modifier)
+    HomeScreen(householdName = householdName, state = state, actions = actions, modifier = modifier, locked = locked)
 }
 
-/** The household's front page: a tile per store with how much is on its list. */
+/**
+ * The household's front page: a tile per store with how much is on its list. [locked]: this device doesn't have the
+ * household's current key yet, so nothing can be shown or added.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(householdName: String, state: HomeUiState, actions: HomeActions, modifier: Modifier = Modifier) {
+fun HomeScreen(
+    householdName: String,
+    state: HomeUiState,
+    actions: HomeActions,
+    modifier: Modifier = Modifier,
+    locked: Boolean = false,
+) {
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -81,11 +91,27 @@ fun HomeScreen(householdName: String, state: HomeUiState, actions: HomeActions, 
             )
         },
     ) { padding ->
-        val content = Modifier.padding(padding)
-        when {
-            !state.loaded -> LoadingBox(content)
-            state.tiles.isEmpty() -> NoStores(onOpenStores = actions.onOpenStores, modifier = content)
-            else -> Tiles(state = state, actions = actions, modifier = content)
+        Column(modifier = Modifier.padding(padding)) {
+            val note =
+                when {
+                    locked -> R.string.household_locked
+                    state.unreadable > 0 -> R.string.lists_unreadable
+                    else -> null
+                }
+            note?.let {
+                Text(
+                    stringResource(it),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            val content = Modifier.weight(1f)
+            when {
+                !state.loaded || locked -> LoadingBox(content)
+                state.tiles.isEmpty() -> NoStores(onOpenStores = actions.onOpenStores, modifier = content)
+                else -> Tiles(state = state, actions = actions, modifier = content)
+            }
         }
     }
 }

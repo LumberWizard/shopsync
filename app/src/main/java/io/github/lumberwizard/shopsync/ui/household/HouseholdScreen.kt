@@ -155,7 +155,7 @@ private fun ColumnScope.InviteSection(
     val invite = state.invite
     if (invite != null) {
         QrCode(
-            text = JoinLink.build(invite.code, BuildConfig.WEB_HOST),
+            text = invite.link(),
             contentDescription = stringResource(R.string.invite_qr_description),
             modifier =
                 Modifier
@@ -163,10 +163,22 @@ private fun ColumnScope.InviteSection(
                     .fillMaxWidth()
                     .align(Alignment.CenterHorizontally),
         )
-        CodeText(invite.code, Modifier.align(Alignment.CenterHorizontally))
         Button(onClick = { onShareInvite(invite) }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Share, contentDescription = null)
             Text(stringResource(R.string.action_share), modifier = Modifier.padding(start = 8.dp))
+        }
+        // The code alone can't carry the key: typing it works only once the invite holds the key wrapped by it.
+        if (invite.typable) {
+            Text(stringResource(R.string.invite_body_typed))
+            CodeText(invite.code, Modifier.align(Alignment.CenterHorizontally))
+        } else {
+            TextButton(
+                onClick = { onEvent(HouseholdEvent.ShowTypedCode) },
+                enabled = !state.busy,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(stringResource(R.string.action_show_typed_code))
+            }
         }
     } else {
         Button(
@@ -248,13 +260,11 @@ private fun HouseholdError.message(): Int =
         HouseholdError.GENERIC -> R.string.error_generic
     }
 
+/** The invite link, with the household key in its fragment. */
+private fun Invite.link(): String = JoinLink.build(code, BuildConfig.WEB_HOST, linkKey)
+
 private fun Context.shareInvite(invite: Invite) {
-    val text =
-        getString(
-            R.string.invite_share_text,
-            JoinLink.build(invite.code, BuildConfig.WEB_HOST),
-            InviteCode.format(invite.code),
-        )
+    val text = getString(R.string.invite_share_text, invite.link())
     val send =
         Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -277,7 +287,7 @@ private fun HouseholdScreenPreview() {
                     recoveryCode = "0123456789ABCDEF",
                 ),
             myUid = "a",
-            state = HouseholdUiState(invite = Invite("ABCDEFGHJKMN", 0)),
+            state = HouseholdUiState(invite = Invite("ABCDEFGHJKMN", 0, typable = true)),
             onEvent = {},
             onShareInvite = {},
             onBack = {},

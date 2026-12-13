@@ -21,6 +21,8 @@ data class HomeUiState(
     val tiles: List<StoreTile> = emptyList(),
     /** How many items are on the list at any store. */
     val allCount: Int = 0,
+    /** Stores and items this device can't open yet (sealed with a key it hasn't received). */
+    val unreadable: Int = 0,
 )
 
 /** Where Home leads. */
@@ -47,6 +49,7 @@ class HomeViewModel
                         loaded = data.loaded,
                         tiles = StoreTiles.build(data.stores, data.items),
                         allCount = StoreTiles.allNeeded(data.items).size,
+                        unreadable = data.unreadable,
                     )
                 }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 

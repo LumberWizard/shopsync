@@ -11,7 +11,14 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
-import com.google.firebase.firestore.WriteBatch
+import io.github.lumberwizard.shopsync.data.crypto.Keyring
+import io.github.lumberwizard.shopsync.data.crypto.LocalProfile
+import io.github.lumberwizard.shopsync.domain.crypto.DocCipher
+import io.github.lumberwizard.shopsync.domain.crypto.JvmCrypto
+import io.github.lumberwizard.shopsync.domain.crypto.KeyChain
+import io.github.lumberwizard.shopsync.domain.crypto.LinkKey
+import io.github.lumberwizard.shopsync.domain.crypto.MemberKeys
+import io.github.lumberwizard.shopsync.domain.household.Household
 import io.github.lumberwizard.shopsync.domain.household.InviteCode
 import io.github.lumberwizard.shopsync.domain.schema.Collections
 import io.github.lumberwizard.shopsync.domain.schema.HouseholdFields
@@ -25,12 +32,14 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import java.util.Date
@@ -53,7 +62,8 @@ class FirebaseAuthRepository
 
 /**
  * Household data in Firestore. Field names and batch shapes must match `firestore.rules`; the rules check, for
- * example, that a join writes the invite code to the user's document in the same batch.
+ * example, that a join records the invite in the user's document in the same batch. Names and the recovery code are
+ * sealed with the household key ([HouseholdKeys]); mirrors web/src/lib/household.ts and session.ts.
  */
 @Singleton
 class FirestoreHouseholdRepository
@@ -61,6 +71,9 @@ class FirestoreHouseholdRepository
     constructor(
         private val db: FirebaseFirestore,
         private val auth: AuthRepository,
+        private val keyring: Keyring,
+        private val keys: HouseholdKeys,
+        private val profile: LocalProfile,
     ) : HouseholdRepository {
         /** Set when another member removed this user; kept until they create or join, so the notice stays up. */
         @Volatile
@@ -81,126 +94,149 @@ class FirestoreHouseholdRepository
                 }
                 emitAll(
                     db.userDoc(uid).snapshots().flatMapLatest { user ->
-                        val record = HouseholdSchema.user(user.plainData())
-                        val name = record.displayName
-                        val householdId = record.householdId
+                        val householdId = HouseholdSchema.user(user.plainData()).householdId
                         when {
                             !user.exists() && user.metadata.isFromCache -> {
                                 flowOf(Session.Loading)
                             }
 
-                            householdId == null || name == null -> {
-                                flowOf(Session.NoHousehold(uid, name, removed = wasRemoved))
+                            householdId == null -> {
+                                flowOf(Session.NoHousehold(uid, profile.displayName, removed = wasRemoved))
                             }
 
                             else -> {
-                                householdSession(uid, name, householdId)
+                                householdSession(uid, householdId)
                             }
                         }
                     },
                 )
             }
 
-        private fun householdSession(uid: String, name: String, householdId: String): Flow<Session> =
-            db
-                .householdDoc(householdId)
-                .snapshots()
-                .map { doc ->
-                    val household = HouseholdSchema.household(doc.id, doc.plainData())
-                    when {
-                        household != null -> Session.InHousehold(uid, name, household)
-                        doc.metadata.isFromCache -> Session.Loading
-                        else -> Session.NoHousehold(uid, name)
-                    }
+        /** The household, opened again whenever this device gains a key; key sync runs alongside. */
+        private fun householdSession(uid: String, householdId: String): Flow<Session> =
+            channelFlow {
+                val sync = launch { keys.sync(uid, householdId) }
+                combine(db.householdDoc(householdId).snapshots(), keyring.keys(householdId)) { doc, held ->
+                    toSession(uid, doc, held)
                 }.retryWhen { cause, attempt ->
-                    attempt < MAX_LISTEN_RETRIES && cause.isPermissionDenied() && isStillMember(householdId)
+                    attempt < MAX_LISTEN_RETRIES && cause.isPermissionDenied() && db.isStillMember(householdId)
                 }.catch { e ->
                     if (!e.isPermissionDenied()) throw e
                     // Another member removed us: forget the household so the next launch starts at onboarding.
                     wasRemoved = true
                     db.userDoc(uid).update(UserFields.HOUSEHOLD_ID, null)
-                    emit(Session.NoHousehold(uid, name, removed = true))
+                    emit(Session.NoHousehold(uid, profile.displayName, removed = true))
+                }.collect { send(it) }
+                sync.cancel()
+            }
+
+        private fun toSession(uid: String, doc: DocumentSnapshot, held: Map<Int, ByteArray>): Session {
+            val data = doc.plainData()
+            val household = data?.let { HouseholdSchema.household(doc.id, DocCipher(doc.id, held).openHousehold(it)) }
+            return when {
+                household != null -> {
+                    val mine =
+                        household.members
+                            .firstOrNull { it.uid == uid }
+                            ?.name
+                            .orEmpty()
+                    val name = mine.ifEmpty { profile.displayName.orEmpty() }
+                    Session.InHousehold(uid, name, household.copy(locked = household.keys.keyVersion !in held))
                 }
 
-        /**
-         * A refused listener doesn't always mean removal: the listener starts as soon as this device's own create or
-         * join is written locally, and can reach the server before that write does. So let pending writes land, then
-         * ask the server directly. Offline counts as still a member; the listener retries.
-         */
-        private suspend fun isStillMember(householdId: String): Boolean =
-            try {
-                withServer {
-                    db.waitForPendingWrites().await()
-                    db.householdDoc(householdId).get(Source.SERVER).await()
+                doc.metadata.isFromCache -> {
+                    Session.Loading
                 }
-                true
-            } catch (e: ServerException) {
-                !e.cause.isPermissionDenied()
+
+                else -> {
+                    Session.NoHousehold(uid, profile.displayName)
+                }
             }
+        }
 
         override suspend fun create(displayName: String, householdName: String) {
             val uid = auth.ensureSignedIn()
             val householdId = db.collection(Collections.HOUSEHOLDS).document().id
-            val recovery = InviteCode.newRecovery()
+            val device = keyring.device(uid)
+            val key = LinkKey(1, JvmCrypto.newKey())
+            val cipher = DocCipher(householdId, mapOf(key.version to key.key))
+            val recovery = keys.recoveryWrite(householdId, uid, keys.newRecoveryCode(), key)
             val batch = db.batch()
             batch.set(
                 db.householdDoc(householdId),
-                mapOf(
-                    HouseholdFields.NAME to householdName,
-                    HouseholdFields.MEMBER_IDS to listOf(uid),
-                    HouseholdFields.MEMBERS to mapOf(uid to displayName),
-                    HouseholdFields.CREATED_BY to uid,
-                    HouseholdFields.CREATED_AT to FieldValue.serverTimestamp(),
-                    HouseholdFields.RECOVERY_CODE to recovery,
-                ),
+                cipher.sealHousehold(
+                    mapOf(
+                        HouseholdFields.NAME to householdName,
+                        HouseholdFields.MEMBERS to mapOf(uid to displayName),
+                    ),
+                ) + recovery.fields +
+                    mapOf(
+                        HouseholdFields.MEMBER_IDS to listOf(uid),
+                        HouseholdFields.CREATED_BY to uid,
+                        HouseholdFields.CREATED_AT to FieldValue.serverTimestamp(),
+                        HouseholdFields.KEY_VERSION to key.version,
+                        HouseholdFields.MEMBER_KEYS to mapOf(uid to MemberKeys.publicKeyText(device.public)),
+                    ),
             )
-            batch.set(db.inviteDoc(recovery), inviteFields(householdId, uid, expiresAt = null))
+            batch.set(db.inviteDoc(recovery.id), recovery.invite)
             batch.set(
                 db.userDoc(uid),
-                mapOf(UserFields.DISPLAY_NAME to displayName, UserFields.HOUSEHOLD_ID to householdId),
+                mapOf(UserFields.HOUSEHOLD_ID to householdId, LEGACY_DISPLAY_NAME to FieldValue.delete()),
                 SetOptions.merge(),
             )
+            // The key goes in first, so the household opens as soon as the listener sees it.
+            keyring.add(householdId, mapOf(key.version to key.key))
+            profile.displayName = displayName
             withServer { batch.commit().await() }
             wasRemoved = false
         }
 
-        override suspend fun join(displayName: String, code: String): JoinResult {
-            val normalized = InviteCode.normalize(code) ?: return JoinResult.INVALID_CODE
+        override suspend fun join(displayName: String, request: JoinRequest): JoinResult {
+            val code = InviteCode.normalize(request.code) ?: return JoinResult.INVALID_CODE
             val uid = auth.ensureSignedIn()
-            val snapshot = withServer { db.inviteDoc(normalized).get(Source.SERVER).await() }
+            val secret = keys.deriveInvite(code)
+            val snapshot = withServer { db.inviteDoc(secret.id).get(Source.SERVER).await() }
             val invite = HouseholdSchema.invite(snapshot.plainData())
-            val result =
-                when {
-                    invite == null -> JoinResult.NOT_FOUND
-                    invite.isExpired(System.currentTimeMillis()) -> JoinResult.EXPIRED
-                    else -> commitJoin(uid, displayName, invite.householdId, normalized)
-                }
-            return result
+            // A link carries the key; a typed code unlocks the one its invite holds, if it was shown to be typed.
+            val key = request.key ?: invite?.wrappedKey?.let { KeyChain.unwrapInvite(secret, it) }
+            return when {
+                invite == null -> JoinResult.NOT_FOUND
+                invite.isExpired(System.currentTimeMillis()) -> JoinResult.EXPIRED
+                key == null -> JoinResult.NEEDS_LINK
+                else -> commitJoin(JoinWrite(uid, displayName, invite.householdId, secret.id, key))
+            }
         }
 
-        private suspend fun commitJoin(
-            uid: String,
-            displayName: String,
-            householdId: String,
-            code: String,
-        ): JoinResult {
+        private class JoinWrite(
+            val uid: String,
+            val displayName: String,
+            val householdId: String,
+            val inviteId: String,
+            val key: LinkKey,
+        )
+
+        private suspend fun commitJoin(join: JoinWrite): JoinResult {
+            val device = keyring.device(join.uid)
+            val cipher = DocCipher(join.householdId, mapOf(join.key.version to join.key.key))
             val batch = db.batch()
             batch.set(
-                db.userDoc(uid),
+                db.userDoc(join.uid),
                 mapOf(
-                    UserFields.DISPLAY_NAME to displayName,
-                    UserFields.HOUSEHOLD_ID to householdId,
-                    UserFields.JOINED_WITH to code,
+                    UserFields.HOUSEHOLD_ID to join.householdId,
+                    UserFields.JOINED_WITH to join.inviteId,
+                    LEGACY_DISPLAY_NAME to FieldValue.delete(),
                 ),
                 SetOptions.merge(),
             )
             batch.update(
-                db.householdDoc(householdId),
+                db.householdDoc(join.householdId),
                 mapOf(
-                    HouseholdFields.MEMBER_IDS to FieldValue.arrayUnion(uid),
-                    "${HouseholdFields.MEMBERS}.$uid" to displayName,
-                ),
+                    HouseholdFields.MEMBER_IDS to FieldValue.arrayUnion(join.uid),
+                    "${HouseholdFields.MEMBER_KEYS}.${join.uid}" to MemberKeys.publicKeyText(device.public),
+                ) + cipher.sealHousehold(mapOf("${HouseholdFields.MEMBERS}.${join.uid}" to join.displayName)),
             )
+            keyring.add(join.householdId, mapOf(join.key.version to join.key.key))
+            profile.displayName = join.displayName
             return try {
                 withServer { batch.commit().await() }
                 wasRemoved = false
@@ -212,71 +248,91 @@ class FirestoreHouseholdRepository
             }
         }
 
+        /** A 24-hour invite, shared as a link or QR code carrying the key; nothing on the server unlocks the key. */
         override suspend fun createInvite(householdId: String): Invite {
             val uid = auth.ensureSignedIn()
+            val key = keys.currentKey(householdId)
             val code = InviteCode.newInvite()
+            val secret = keys.deriveInvite(code)
             val expiresAt = System.currentTimeMillis() + Limits.INVITE_LIFETIME_MILLIS
-            withServer { db.inviteDoc(code).set(inviteFields(householdId, uid, Timestamp(Date(expiresAt)))).await() }
-            return Invite(code, expiresAt)
+            val fields = inviteFields(householdId, uid, Timestamp(Date(expiresAt)))
+            withServer { db.inviteDoc(secret.id).set(fields).await() }
+            return Invite(code, expiresAt, linkKey = key, householdId = householdId, secret = secret)
         }
 
-        override suspend fun regenerateRecoveryCode(householdId: String, oldCode: String) {
+        override suspend fun makeTypable(invite: Invite): Invite {
+            val secret = checkNotNull(invite.secret) { "Not an invite this device created" }
+            val key = keys.currentKey(invite.householdId)
+            val wrapped = KeyChain.wrapInvite(secret, key.version, key.key)
+            withServer { db.inviteDoc(secret.id).update(InviteFields.WRAPPED_KEY, wrapped).await() }
+            return invite.copy(typable = true)
+        }
+
+        override suspend fun regenerateRecoveryCode(household: Household) {
             val uid = auth.ensureSignedIn()
+            val recovery = keys.recoveryWrite(household.id, uid, keys.newRecoveryCode(), keys.currentKey(household.id))
             val batch = db.batch()
-            batch.update(db.householdDoc(householdId), replaceRecoveryCode(batch, householdId, uid, oldCode))
+            val oldId = household.keys.recoveryId
+            if (oldId.isNotEmpty()) batch.delete(db.inviteDoc(oldId))
+            batch.set(db.inviteDoc(recovery.id), recovery.invite)
+            batch.update(db.householdDoc(household.id), recovery.fields)
             withServer { batch.commit().await() }
         }
 
-        // Every member sees the recovery code, so removing someone without replacing it would let them rejoin.
-        override suspend fun removeMember(householdId: String, uid: String, recoveryCode: String) {
-            val myUid = auth.ensureSignedIn()
-            val batch = db.batch()
-            val fields = removalFields(uid) + replaceRecoveryCode(batch, householdId, myUid, recoveryCode)
-            batch.update(db.householdDoc(householdId), fields)
-            withServer { batch.commit().await() }
+        // Removing someone rotates the key, which also replaces the recovery code they saw.
+        override suspend fun removeMember(householdId: String, uid: String) {
+            if (!keys.rotate(householdId, removing = uid)) throw ServerException("Household key not rotated")
         }
 
-        /** Adds the invite swap to [batch]; returns the household field update that goes with it. */
-        private fun replaceRecoveryCode(
-            batch: WriteBatch,
-            householdId: String,
-            uid: String,
-            oldCode: String,
-        ): Map<String, Any> {
-            val newCode = InviteCode.newRecovery()
-            if (oldCode.isNotEmpty()) batch.delete(db.inviteDoc(oldCode))
-            batch.set(db.inviteDoc(newCode), inviteFields(householdId, uid, expiresAt = null))
-            return mapOf(HouseholdFields.RECOVERY_CODE to newCode)
-        }
-
+        // This device has the key and shouldn't make the next one: a remaining member's device rotates it.
         override suspend fun leave(householdId: String) {
             val uid = auth.ensureSignedIn()
             val batch = db.batch()
-            batch.update(db.householdDoc(householdId), removalFields(uid))
+            batch.update(db.householdDoc(householdId), removalFields(uid) + (HouseholdFields.ROTATION_NEEDED to true))
             batch.update(db.userDoc(uid), UserFields.HOUSEHOLD_ID, null)
             withServer { batch.commit().await() }
         }
+
+        private companion object {
+            /** Users' documents from before encryption held their name; it goes whenever the document is written. */
+            const val LEGACY_DISPLAY_NAME = "displayName"
+        }
+    }
+
+/**
+ * A refused listener doesn't always mean removal: the listener starts as soon as this device's own create or join is
+ * written locally, and can reach the server before that write does. So let pending writes land, then ask the server
+ * directly. Offline counts as still a member; the listener retries.
+ */
+private suspend fun FirebaseFirestore.isStillMember(householdId: String): Boolean =
+    try {
+        withServer {
+            waitForPendingWrites().await()
+            householdDoc(householdId).get(Source.SERVER).await()
+        }
+        true
+    } catch (e: ServerException) {
+        !e.cause.isPermissionDenied()
     }
 
 internal fun FirebaseFirestore.userDoc(uid: String) = collection(Collections.USERS).document(uid)
 
 internal fun FirebaseFirestore.householdDoc(id: String) = collection(Collections.HOUSEHOLDS).document(id)
 
-internal fun FirebaseFirestore.inviteDoc(code: String) = collection(Collections.INVITES).document(code)
+internal fun FirebaseFirestore.inviteDoc(id: String) = collection(Collections.INVITES).document(id)
 
-internal fun removalFields(uid: String): Map<String, Any> =
-    mapOf(
-        HouseholdFields.MEMBER_IDS to FieldValue.arrayRemove(uid),
-        "${HouseholdFields.MEMBERS}.$uid" to FieldValue.delete(),
-    )
-
-internal fun inviteFields(householdId: String, uid: String, expiresAt: Timestamp?): Map<String, Any?> =
+internal fun inviteFields(
+    householdId: String,
+    uid: String,
+    expiresAt: Timestamp?,
+    wrappedKey: String? = null,
+): Map<String, Any?> =
     mapOf(
         InviteFields.HOUSEHOLD_ID to householdId,
         InviteFields.CREATED_BY to uid,
         InviteFields.CREATED_AT to FieldValue.serverTimestamp(),
         InviteFields.EXPIRES_AT to expiresAt,
-    )
+    ) + wrappedKey?.let { mapOf(InviteFields.WRAPPED_KEY to it) }.orEmpty()
 
 /** Document data as the shared schema reads it: Timestamps become epoch millis. Null if it doesn't exist. */
 internal fun DocumentSnapshot.plainData(): Map<String, Any?>? =

@@ -7,6 +7,10 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import io.github.lumberwizard.shopsync.data.crypto.Keyring
+import io.github.lumberwizard.shopsync.data.crypto.KeystoreKeyring
+import io.github.lumberwizard.shopsync.data.crypto.LocalProfile
+import io.github.lumberwizard.shopsync.data.crypto.PreferencesProfile
 import javax.inject.Singleton
 
 @Module
@@ -36,4 +40,10 @@ interface RepositoryModule {
 
     @Binds
     fun listRepository(impl: FirestoreListRepository): ListRepository
+
+    @Binds
+    fun keyring(impl: KeystoreKeyring): Keyring
+
+    @Binds
+    fun localProfile(impl: PreferencesProfile): LocalProfile
 }

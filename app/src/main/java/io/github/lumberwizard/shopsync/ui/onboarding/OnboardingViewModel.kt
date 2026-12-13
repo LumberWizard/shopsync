@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.lumberwizard.shopsync.data.HouseholdRepository
+import io.github.lumberwizard.shopsync.data.JoinRequest
 import io.github.lumberwizard.shopsync.data.JoinResult
 import io.github.lumberwizard.shopsync.data.OfflineException
 import io.github.lumberwizard.shopsync.data.ServerException
+import io.github.lumberwizard.shopsync.domain.crypto.LinkKey
 import io.github.lumberwizard.shopsync.domain.household.InviteCode
 import io.github.lumberwizard.shopsync.domain.household.JoinLink
 import io.github.lumberwizard.shopsync.domain.schema.Limits
@@ -19,13 +21,24 @@ import javax.inject.Inject
 
 enum class OnboardingStep { NAME, CHOOSE, CREATE, JOIN }
 
-enum class OnboardingError { OFFLINE, INVALID_CODE, NOT_FOUND, EXPIRED, REFUSED, SCANNER_UNAVAILABLE, GENERIC }
+enum class OnboardingError {
+    OFFLINE,
+    INVALID_CODE,
+    NOT_FOUND,
+    EXPIRED,
+    REFUSED,
+    NEEDS_LINK,
+    SCANNER_UNAVAILABLE,
+    GENERIC,
+}
 
 data class OnboardingState(
     val step: OnboardingStep = OnboardingStep.NAME,
     val displayName: String = "",
     val householdName: String = "",
     val code: String = "",
+    /** The household key from the link [code] came in; dropped when the code is edited. */
+    val linkKey: LinkKey? = null,
     val busy: Boolean = false,
     val error: OnboardingError? = null,
 ) {
@@ -99,10 +112,11 @@ class OnboardingViewModel
         }
 
         /** A code from a join link: go straight to joining, after the name if it's still missing. */
-        fun prefillCode(code: String) {
+        fun prefillCode(request: JoinRequest) {
             mutableState.update {
                 it.copy(
-                    code = InviteCode.format(code),
+                    code = InviteCode.format(request.code),
+                    linkKey = request.key,
                     step = if (it.step == OnboardingStep.NAME) OnboardingStep.NAME else OnboardingStep.JOIN,
                     error = null,
                 )
@@ -140,7 +154,7 @@ class OnboardingViewModel
                 }
 
                 is OnboardingEvent.CodeChange -> {
-                    edit { copy(code = event.value.take(MAX_CODE_INPUT)) }
+                    edit { copy(code = event.value.take(MAX_CODE_INPUT), linkKey = null) }
                 }
 
                 OnboardingEvent.Create -> {
@@ -148,7 +162,7 @@ class OnboardingViewModel
                 }
 
                 OnboardingEvent.Join -> {
-                    join(state.value.code)
+                    join(state.value.code, state.value.linkKey)
                 }
 
                 is OnboardingEvent.Scanned -> {
@@ -170,8 +184,9 @@ class OnboardingViewModel
             if (code == null) {
                 fail(OnboardingError.INVALID_CODE)
             } else {
-                mutableState.update { it.copy(code = InviteCode.format(code)) }
-                join(code)
+                val key = raw?.let(JoinLink::parseKey)
+                mutableState.update { it.copy(code = InviteCode.format(code), linkKey = key) }
+                join(code, key)
             }
         }
 
@@ -182,7 +197,7 @@ class OnboardingViewModel
             runBusy { repository.create(current.displayName.trim(), householdName) }
         }
 
-        private fun join(input: String) {
+        private fun join(input: String, key: LinkKey?) {
             val current = state.value
             if (current.busy) return
             val code = JoinLink.parse(input)
@@ -191,12 +206,13 @@ class OnboardingViewModel
                 return
             }
             runBusy {
-                when (repository.join(current.displayName.trim(), code)) {
+                when (repository.join(current.displayName.trim(), JoinRequest(code, key))) {
                     JoinResult.JOINED -> null
                     JoinResult.INVALID_CODE -> OnboardingError.INVALID_CODE
                     JoinResult.NOT_FOUND -> OnboardingError.NOT_FOUND
                     JoinResult.EXPIRED -> OnboardingError.EXPIRED
                     JoinResult.REFUSED -> OnboardingError.REFUSED
+                    JoinResult.NEEDS_LINK -> OnboardingError.NEEDS_LINK
                 }
             }
         }
