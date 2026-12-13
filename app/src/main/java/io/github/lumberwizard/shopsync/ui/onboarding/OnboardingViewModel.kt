@@ -193,8 +193,8 @@ class OnboardingViewModel
         }
 
         /**
-         * Runs [action] with the busy flag set. A null or Unit result means success: the flag stays set because
-         * the session is about to replace this screen.
+         * Runs [action] with the busy flag set; a non-null [OnboardingError] result is shown. On success the session
+         * replaces this screen, but the flag is still cleared so the form can never stay stuck on "Working…".
          */
         private fun runBusy(action: suspend () -> Any?) {
             mutableState.update { it.copy(busy = true, error = null) }
@@ -207,7 +207,7 @@ class OnboardingViewModel
                     } catch (expected: ServerException) {
                         OnboardingError.GENERIC
                     }
-                if (error != null) fail(error)
+                mutableState.update { it.copy(busy = false, error = error) }
             }
         }
 

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import java.util.Date
@@ -93,17 +94,30 @@ class FirestoreHouseholdRepository
                         doc.metadata.isFromCache -> Session.Loading
                         else -> Session.NoHousehold(uid, name)
                     }
+                }.retryWhen { cause, attempt ->
+                    attempt < MAX_LISTEN_RETRIES && cause.isPermissionDenied() && isStillMember(householdId)
                 }.catch { e ->
-                    if (e is FirebaseFirestoreException &&
-                        e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
-                    ) {
-                        // Another member removed us: forget the household so the next launch starts at onboarding.
-                        db.userDoc(uid).update(HOUSEHOLD_ID, null)
-                        emit(Session.NoHousehold(uid, name, removed = true))
-                    } else {
-                        throw e
-                    }
+                    if (!e.isPermissionDenied()) throw e
+                    // Another member removed us: forget the household so the next launch starts at onboarding.
+                    db.userDoc(uid).update(HOUSEHOLD_ID, null)
+                    emit(Session.NoHousehold(uid, name, removed = true))
                 }
+
+        /**
+         * A refused listener doesn't always mean removal: the listener starts as soon as this device's own create or
+         * join is written locally, and can reach the server before that write does. So let pending writes land, then
+         * ask the server directly. Offline counts as still a member; the listener retries.
+         */
+        private suspend fun isStillMember(householdId: String): Boolean =
+            try {
+                withServer {
+                    db.waitForPendingWrites().await()
+                    db.householdDoc(householdId).get(Source.SERVER).await()
+                }
+                true
+            } catch (e: ServerException) {
+                !e.cause.isPermissionDenied()
+            }
 
         override suspend fun create(displayName: String, householdName: String) {
             val uid = auth.ensureSignedIn()
@@ -165,8 +179,7 @@ class FirestoreHouseholdRepository
                 withServer { batch.commit().await() }
                 JoinResult.JOINED
             } catch (e: ServerException) {
-                val errorCode = (e.cause as? FirebaseFirestoreException)?.code
-                if (errorCode != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+                if (!e.cause.isPermissionDenied()) throw e
                 // The server's clock disagreed about expiry, or the invite was revoked meanwhile.
                 JoinResult.REFUSED
             }
@@ -253,6 +266,10 @@ internal fun DocumentSnapshot.toHousehold(): Household? {
 }
 
 internal val SERVER_TIMEOUT = 20.seconds
+private const val MAX_LISTEN_RETRIES = 3
+
+internal fun Throwable?.isPermissionDenied(): Boolean =
+    (this as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
 
 /** Runs [block]; timeouts and network failures become [OfflineException], other Firebase errors [ServerException]. */
 internal suspend fun <T> withServer(block: suspend () -> T): T =

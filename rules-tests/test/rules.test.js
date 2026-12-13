@@ -79,12 +79,16 @@ function join(db, uid, code, { hid = HID, name = 'Bob', extra = {} } = {}) {
 }
 
 describe('creating a household', () => {
-  function create(db, uid, { memberIds = [uid], recovery = 'MMMMNNNNPPPPQQQQ', withInvite = true } = {}) {
+  function create(
+    db,
+    uid,
+    { memberIds = [uid], recovery = 'MMMMNNNNPPPPQQQQ', withInvite = true, name = 'New home', memberName } = {},
+  ) {
     const batch = writeBatch(db);
     batch.set(doc(db, 'households', 'new'), {
-      name: 'New home',
+      name,
       memberIds,
-      members: Object.fromEntries(memberIds.map((id) => [id, id])),
+      members: Object.fromEntries(memberIds.map((id) => [id, memberName ?? id])),
       createdBy: uid,
       createdAt: serverTimestamp(),
       recoveryCode: recovery,
@@ -103,6 +107,10 @@ describe('creating a household', () => {
 
   test('with yourself as the only member and a recovery invite', async () => {
     await assertSucceeds(create(as('bob'), 'bob'));
+  });
+
+  test('with Hebrew names', async () => {
+    await assertSucceeds(create(as('bob'), 'bob', { name: 'בית משפחת כהן', memberName: 'דנה' }));
   });
 
   test('not with someone else added', async () => {

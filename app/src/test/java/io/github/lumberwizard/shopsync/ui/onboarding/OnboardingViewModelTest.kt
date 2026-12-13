@@ -26,7 +26,7 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `creating trims names and stays busy until the session takes over`() {
+    fun `creating trims names and never leaves the form stuck busy`() {
         send(
             OnboardingEvent.NameChange(" Dana "),
             OnboardingEvent.Continue,
@@ -35,7 +35,8 @@ class OnboardingViewModelTest {
             OnboardingEvent.Create,
         )
         assertEquals(listOf("create(Dana, Cohen)"), repository.calls)
-        assertTrue(viewModel.state.value.busy)
+        assertFalse(viewModel.state.value.busy)
+        assertEquals(null, viewModel.state.value.error)
     }
 
     @Test
