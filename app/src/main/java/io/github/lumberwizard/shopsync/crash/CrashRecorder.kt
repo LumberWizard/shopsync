@@ -18,8 +18,12 @@ class CrashRecorder(
     fun install() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            record(throwable)
-            previous?.uncaughtException(thread, throwable)
+            // Whatever happens while recording, the platform's handler must still run, or the app hangs.
+            try {
+                record(throwable)
+            } finally {
+                previous?.uncaughtException(thread, throwable)
+            }
         }
     }
 

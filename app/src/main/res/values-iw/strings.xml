@@ -31,6 +31,7 @@
     <string name="error_scanner_unavailable">סורק ה-QR לא זמין בטלפון הזה. הקלידו את הקוד במקום.</string>
     <string name="error_generic">משהו השתבש. נסו שוב.</string>
 
+    <string name="already_in_household">כבר יש לך משק בית. כדי להצטרף למשק בית אחר צריך לעזוב אותו קודם.</string>
     <string name="home_lists_coming">רשימות החנויות יגיעו בעדכון הבא.</string>
 
     <string name="household_title">משק הבית</string>
@@ -38,7 +39,7 @@
     <string name="member_me">%1$s (אני)</string>
     <string name="action_remove_member">הסרת %1$s</string>
     <string name="remove_member_title">להסיר את %1$s?</string>
-    <string name="remove_member_body">הגישה לרשימות של משק הבית תבוטל. אפשר להצטרף שוב עם הזמנה חדשה.</string>
+    <string name="remove_member_body">הגישה לרשימות של משק הבית תבוטל. קוד השחזור יוחלף כדי שלא יהיה אפשר לחזור איתו; כדי לחזור צריך הזמנה חדשה.</string>
     <string name="action_remove">הסרה</string>
     <string name="action_cancel">ביטול</string>
     <string name="invite_title">הזמנת מישהו</string>

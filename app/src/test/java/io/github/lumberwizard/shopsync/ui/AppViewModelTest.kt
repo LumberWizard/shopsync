@@ -1,7 +1,14 @@
 package io.github.lumberwizard.shopsync.ui
 
+import io.github.lumberwizard.shopsync.data.Household
+import io.github.lumberwizard.shopsync.data.Member
+import io.github.lumberwizard.shopsync.data.Session
 import io.github.lumberwizard.shopsync.testing.FakeHouseholdRepository
 import io.github.lumberwizard.shopsync.testing.MainDispatcherRule
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,7 +18,9 @@ class AppViewModelTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule()
 
-    private val viewModel = AppViewModel(FakeHouseholdRepository())
+    private val repository = FakeHouseholdRepository()
+    private val viewModel = AppViewModel(repository)
+    private val household = Household("h1", "Cohen", listOf(Member("a", "Dana")), "0123456789ABCDEF")
 
     @Test
     fun `join links leave their code until it is taken`() {
@@ -20,6 +29,18 @@ class AppViewModelTest {
         viewModel.consumeJoinCode()
         assertNull(viewModel.joinCode.value)
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `leaving a household starts a new onboarding episode`() =
+        runTest {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.session.collect {} }
+            repository.sessionFlow.value = Session.NoHousehold("a", null)
+            assertEquals(0, viewModel.onboardingEpisode.value)
+            repository.sessionFlow.value = Session.InHousehold("a", "Dana", household)
+            repository.sessionFlow.value = Session.NoHousehold("a", "Dana")
+            assertEquals(1, viewModel.onboardingEpisode.value)
+        }
 
     @Test
     fun `other links are ignored`() {

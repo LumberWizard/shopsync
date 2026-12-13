@@ -69,7 +69,8 @@ interface HouseholdRepository {
 
     suspend fun regenerateRecoveryCode(householdId: String, oldCode: String)
 
-    suspend fun removeMember(householdId: String, uid: String)
+    /** Also replaces the recovery code ([recoveryCode] is the current one), since the removed member has seen it. */
+    suspend fun removeMember(householdId: String, uid: String, recoveryCode: String)
 
     suspend fun leave(householdId: String)
 }

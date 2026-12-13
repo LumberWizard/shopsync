@@ -31,6 +31,7 @@
     <string name="error_scanner_unavailable">The QR scanner isn’t available on this phone. Type the code instead.</string>
     <string name="error_generic">Something went wrong. Try again.</string>
 
+    <string name="already_in_household">You’re already in a household. Leave it first to join another.</string>
     <string name="home_lists_coming">Store lists arrive in the next update.</string>
 
     <string name="household_title">Household</string>
@@ -38,7 +39,7 @@
     <string name="member_me">%1$s (me)</string>
     <string name="action_remove_member">Remove %1$s</string>
     <string name="remove_member_title">Remove %1$s?</string>
-    <string name="remove_member_body">They’ll lose access to the household’s lists. They can rejoin with a new invite.</string>
+    <string name="remove_member_body">They’ll lose access to the household’s lists. The recovery code is replaced so they can’t use it to come back; they’ll need a new invite.</string>
     <string name="action_remove">Remove</string>
     <string name="action_cancel">Cancel</string>
     <string name="invite_title">Invite someone</string>

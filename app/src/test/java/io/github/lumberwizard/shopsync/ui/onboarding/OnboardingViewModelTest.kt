@@ -84,6 +84,15 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `a new episode starts over but keeps the name`() {
+        repository.failure = OfflineException()
+        send(OnboardingEvent.NameChange("Dana"), OnboardingEvent.Continue, OnboardingEvent.ChooseCreate)
+        send(OnboardingEvent.HouseholdNameChange("Cohen"), OnboardingEvent.Create)
+        viewModel.startEpisode(1)
+        assertEquals(OnboardingState(displayName = "Dana"), viewModel.state.value)
+    }
+
+    @Test
     fun `the saved name is prefilled once and never overwrites typing`() {
         viewModel.prefillName("Dana")
         send(OnboardingEvent.NameChange("Dan"))

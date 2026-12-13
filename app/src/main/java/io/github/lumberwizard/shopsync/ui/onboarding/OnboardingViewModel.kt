@@ -27,7 +27,15 @@ data class OnboardingState(
     val code: String = "",
     val busy: Boolean = false,
     val error: OnboardingError? = null,
-)
+) {
+    fun stepAfterName(): OnboardingStep = if (code.isBlank()) OnboardingStep.CHOOSE else OnboardingStep.JOIN
+
+    fun previousStep(): OnboardingStep =
+        when (step) {
+            OnboardingStep.NAME, OnboardingStep.CHOOSE -> OnboardingStep.NAME
+            OnboardingStep.CREATE, OnboardingStep.JOIN -> OnboardingStep.CHOOSE
+        }
+}
 
 sealed interface OnboardingEvent {
     data class NameChange(
@@ -73,6 +81,14 @@ class OnboardingViewModel
         val state: StateFlow<OnboardingState> = mutableState.asStateFlow()
 
         private var namePrefilled = false
+        private var episode = 0
+
+        /** Starts over (keeping the name) when the user comes back after leaving or losing a household. */
+        fun startEpisode(number: Int) {
+            if (number == episode) return
+            episode = number
+            mutableState.value = OnboardingState(displayName = state.value.displayName)
+        }
 
         /** The name saved from an earlier household, if any. Applied once so it never overwrites typing. */
         fun prefillName(name: String?) {
@@ -99,7 +115,7 @@ class OnboardingViewModel
                 }
 
                 OnboardingEvent.Continue -> {
-                    edit { if (displayName.isBlank()) this else copy(step = afterName()) }
+                    edit { if (displayName.isBlank()) this else copy(step = stepAfterName()) }
                 }
 
                 OnboardingEvent.ChooseCreate -> {
@@ -147,14 +163,6 @@ class OnboardingViewModel
         private fun edit(change: OnboardingState.() -> OnboardingState) {
             mutableState.update { it.change().copy(error = null) }
         }
-
-        private fun OnboardingState.afterName() = if (code.isBlank()) OnboardingStep.CHOOSE else OnboardingStep.JOIN
-
-        private fun OnboardingState.previousStep() =
-            when (step) {
-                OnboardingStep.NAME, OnboardingStep.CHOOSE -> OnboardingStep.NAME
-                OnboardingStep.CREATE, OnboardingStep.JOIN -> OnboardingStep.CHOOSE
-            }
 
         private fun onScanned(raw: String?) {
             val code = raw?.let(JoinLink::parse)

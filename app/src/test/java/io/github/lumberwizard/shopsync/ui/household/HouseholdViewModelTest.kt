@@ -33,7 +33,7 @@ class HouseholdViewModelTest {
         send(HouseholdEvent.Request(PendingConfirm.RemoveMember(yoni)))
         assertTrue(repository.calls.isEmpty())
         send(HouseholdEvent.Confirm)
-        assertEquals(listOf("remove(h1, b)"), repository.calls)
+        assertEquals(listOf("remove(h1, b, 0123456789ABCDEF)"), repository.calls)
         assertNull(viewModel.state.value.confirm)
     }
 

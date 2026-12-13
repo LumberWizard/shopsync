@@ -41,8 +41,8 @@ class FakeHouseholdRepository : HouseholdRepository {
         record("regenerate($householdId, $oldCode)")
     }
 
-    override suspend fun removeMember(householdId: String, uid: String) {
-        record("remove($householdId, $uid)")
+    override suspend fun removeMember(householdId: String, uid: String, recoveryCode: String) {
+        record("remove($householdId, $uid, $recoveryCode)")
     }
 
     override suspend fun leave(householdId: String) {

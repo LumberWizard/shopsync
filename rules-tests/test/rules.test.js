@@ -232,6 +232,26 @@ describe('membership changes', () => {
     await assertSucceeds(batch.commit());
   });
 
+  test('removing someone replaces the recovery code they saw, so it no longer lets them back', async () => {
+    const db = as('alice');
+    const fresh = 'RRRRSSSSTTTTVVVV';
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'households', HID), {
+      memberIds: ['alice'],
+      'members.bob': deleteField(),
+      recoveryCode: fresh,
+    });
+    batch.delete(doc(db, 'invites', RECOVERY));
+    batch.set(doc(db, 'invites', fresh), {
+      householdId: HID,
+      createdBy: 'alice',
+      createdAt: serverTimestamp(),
+      expiresAt: null,
+    });
+    await assertSucceeds(batch.commit());
+    await assertFails(join(as('bob'), 'bob', RECOVERY));
+  });
+
   test('members never add anyone, and ids and names stay in step', async () => {
     const db = as('alice');
     await assertFails(updateDoc(doc(db, 'households', HID), { memberIds: arrayUnion('mallory'), 'members.mallory': 'M' }));

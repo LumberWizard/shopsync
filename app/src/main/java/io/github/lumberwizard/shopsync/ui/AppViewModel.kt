@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
@@ -26,11 +28,43 @@ class AppViewModel
     ) : ViewModel() {
         private val attempts = MutableStateFlow(0)
 
+        private val episodes = MutableStateFlow(0)
+        private var wasInHousehold = false
+
+        /** Goes up each time the user leaves or loses a household, so onboarding starts afresh. */
+        val onboardingEpisode: StateFlow<Int> = episodes.asStateFlow()
+
         @OptIn(ExperimentalCoroutinesApi::class)
         val session: StateFlow<Session> =
             attempts
-                .flatMapLatest { repository.session().catch { emit(Session.Unavailable) } }
+                .flatMapLatest { attempt ->
+                    repository
+                        .session()
+                        // Only a retry shows Loading: on a plain restart the last session stays up, which keeps
+                        // navigation intact when the app returns from the background.
+                        .onStart { if (attempt > 0) emit(Session.Loading) }
+                        .catch { emit(Session.Unavailable) }
+                }.onEach(::trackEpisodes)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), Session.Loading)
+
+        private fun trackEpisodes(session: Session) {
+            when (session) {
+                is Session.InHousehold -> {
+                    wasInHousehold = true
+                }
+
+                is Session.NoHousehold -> {
+                    if (wasInHousehold) {
+                        wasInHousehold = false
+                        episodes.update { it + 1 }
+                    }
+                }
+
+                Session.Loading, Session.Unavailable -> {
+                    Unit
+                }
+            }
+        }
 
         private val pendingJoinCode = MutableStateFlow<String?>(null)
 

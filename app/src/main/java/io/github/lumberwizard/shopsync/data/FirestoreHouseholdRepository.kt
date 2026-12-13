@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.WriteBatch
 import io.github.lumberwizard.shopsync.domain.household.InviteCode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
@@ -23,7 +24,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -57,6 +57,10 @@ class FirestoreHouseholdRepository
         private val db: FirebaseFirestore,
         private val auth: AuthRepository,
     ) : HouseholdRepository {
+        /** Set when another member removed this user; kept until they create or join, so the notice stays up. */
+        @Volatile
+        private var wasRemoved = false
+
         @OptIn(ExperimentalCoroutinesApi::class)
         override fun session(): Flow<Session> =
             flow {
@@ -75,13 +79,21 @@ class FirestoreHouseholdRepository
                         val name = user.getString(DISPLAY_NAME)
                         val householdId = user.getString(HOUSEHOLD_ID)
                         when {
-                            !user.exists() && user.metadata.isFromCache -> flowOf(Session.Loading)
-                            householdId == null || name == null -> flowOf(Session.NoHousehold(uid, name))
-                            else -> householdSession(uid, name, householdId)
+                            !user.exists() && user.metadata.isFromCache -> {
+                                flowOf(Session.Loading)
+                            }
+
+                            householdId == null || name == null -> {
+                                flowOf(Session.NoHousehold(uid, name, removed = wasRemoved))
+                            }
+
+                            else -> {
+                                householdSession(uid, name, householdId)
+                            }
                         }
                     },
                 )
-            }.onStart { emit(Session.Loading) }
+            }
 
         private fun householdSession(uid: String, name: String, householdId: String): Flow<Session> =
             db
@@ -99,6 +111,7 @@ class FirestoreHouseholdRepository
                 }.catch { e ->
                     if (!e.isPermissionDenied()) throw e
                     // Another member removed us: forget the household so the next launch starts at onboarding.
+                    wasRemoved = true
                     db.userDoc(uid).update(HOUSEHOLD_ID, null)
                     emit(Session.NoHousehold(uid, name, removed = true))
                 }
@@ -142,6 +155,7 @@ class FirestoreHouseholdRepository
                 SetOptions.merge(),
             )
             withServer { batch.commit().await() }
+            wasRemoved = false
         }
 
         override suspend fun join(displayName: String, code: String): JoinResult {
@@ -177,6 +191,7 @@ class FirestoreHouseholdRepository
             )
             return try {
                 withServer { batch.commit().await() }
+                wasRemoved = false
                 JoinResult.JOINED
             } catch (e: ServerException) {
                 if (!e.cause.isPermissionDenied()) throw e
@@ -195,18 +210,31 @@ class FirestoreHouseholdRepository
 
         override suspend fun regenerateRecoveryCode(householdId: String, oldCode: String) {
             val uid = auth.ensureSignedIn()
-            val newCode = InviteCode.newRecovery()
             val batch = db.batch()
-            batch.delete(db.inviteDoc(oldCode))
-            batch.set(db.inviteDoc(newCode), inviteFields(householdId, uid, expiresAt = null))
-            batch.update(db.householdDoc(householdId), RECOVERY_CODE, newCode)
+            batch.update(db.householdDoc(householdId), replaceRecoveryCode(batch, householdId, uid, oldCode))
             withServer { batch.commit().await() }
         }
 
-        override suspend fun removeMember(householdId: String, uid: String) {
-            withServer {
-                db.householdDoc(householdId).update(removalFields(uid)).await()
-            }
+        // Every member sees the recovery code, so removing someone without replacing it would let them rejoin.
+        override suspend fun removeMember(householdId: String, uid: String, recoveryCode: String) {
+            val myUid = auth.ensureSignedIn()
+            val batch = db.batch()
+            val fields = removalFields(uid) + replaceRecoveryCode(batch, householdId, myUid, recoveryCode)
+            batch.update(db.householdDoc(householdId), fields)
+            withServer { batch.commit().await() }
+        }
+
+        /** Adds the invite swap to [batch]; returns the household field update that goes with it. */
+        private fun replaceRecoveryCode(
+            batch: WriteBatch,
+            householdId: String,
+            uid: String,
+            oldCode: String,
+        ): Map<String, Any> {
+            val newCode = InviteCode.newRecovery()
+            if (oldCode.isNotEmpty()) batch.delete(db.inviteDoc(oldCode))
+            batch.set(db.inviteDoc(newCode), inviteFields(householdId, uid, expiresAt = null))
+            return mapOf(RECOVERY_CODE to newCode)
         }
 
         override suspend fun leave(householdId: String) {

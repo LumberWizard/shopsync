@@ -1,5 +1,6 @@
 package io.github.lumberwizard.shopsync.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,6 +41,7 @@ private const val HOUSEHOLD = "household"
 fun ShopSyncRoot(modifier: Modifier = Modifier, viewModel: AppViewModel = hiltViewModel()) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val joinCode by viewModel.joinCode.collectAsStateWithLifecycle()
+    val onboardingEpisode by viewModel.onboardingEpisode.collectAsStateWithLifecycle()
     when (val current = session) {
         Session.Loading -> {
             LoadingScreen(modifier)
@@ -49,6 +53,7 @@ fun ShopSyncRoot(modifier: Modifier = Modifier, viewModel: AppViewModel = hiltVi
 
         is Session.NoHousehold -> {
             OnboardingRoute(
+                episode = onboardingEpisode,
                 initialName = current.displayName,
                 joinCode = joinCode,
                 removed = current.removed,
@@ -58,6 +63,14 @@ fun ShopSyncRoot(modifier: Modifier = Modifier, viewModel: AppViewModel = hiltVi
         }
 
         is Session.InHousehold -> {
+            // An invite link opened while already in a household: say so instead of keeping it for later.
+            val context = LocalContext.current
+            LaunchedEffect(joinCode) {
+                if (joinCode != null) {
+                    viewModel.consumeJoinCode()
+                    Toast.makeText(context, R.string.already_in_household, Toast.LENGTH_LONG).show()
+                }
+            }
             MainNavHost(session = current, modifier = modifier)
         }
     }

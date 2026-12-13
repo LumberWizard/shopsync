@@ -80,7 +80,7 @@ class HouseholdViewModel
             runBusy {
                 when (pending) {
                     is PendingConfirm.RemoveMember -> {
-                        repository.removeMember(household.id, pending.member.uid)
+                        repository.removeMember(household.id, pending.member.uid, household.recoveryCode)
                     }
 
                     PendingConfirm.RegenerateRecovery -> {

@@ -1,5 +1,6 @@
 package io.github.lumberwizard.shopsync.ui.onboarding
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,11 +40,13 @@ import io.github.lumberwizard.shopsync.R
 import io.github.lumberwizard.shopsync.ui.theme.ShopSyncTheme
 
 /**
+ * [episode] changes each time the user arrives here from a household, which starts the flow afresh.
  * [joinCode] comes from a `shopsync://join` link; [onJoinCodeTake] tells the caller it was applied.
  * [removed] shows a notice when another member just removed this user.
  */
 @Composable
 fun OnboardingRoute(
+    episode: Int,
     initialName: String?,
     joinCode: String?,
     removed: Boolean,
@@ -53,6 +56,8 @@ fun OnboardingRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val currentOnJoinCodeTake by rememberUpdatedState(onJoinCodeTake)
+    // Declared first so a new episode resets before the name and link code are applied.
+    LaunchedEffect(episode) { viewModel.startEpisode(episode) }
     LaunchedEffect(initialName) { viewModel.prefillName(initialName) }
     LaunchedEffect(joinCode) {
         if (joinCode != null) {
@@ -85,6 +90,7 @@ fun OnboardingScreen(
     onScan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    BackHandler(enabled = state.step != OnboardingStep.NAME && !state.busy) { onEvent(OnboardingEvent.Back) }
     Scaffold(modifier = modifier) { padding ->
         Column(
             modifier =
