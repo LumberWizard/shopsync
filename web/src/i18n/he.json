@@ -40,7 +40,7 @@
   "invite_title": "הזמנת מישהו",
   "invite_body": "אפשר לסרוק את הקוד הזה במצלמה של הטלפון או ב-ShopSync, או לשלוח את הקישור. הוא תקף ל-24 שעות.",
   "invite_qr_description": "קוד QR של ההזמנה",
-  "invite_share_text": "הצטרפו למשק הבית שלנו ב-ShopSync: {0}\nאו הזינו את הקוד {1}",
+  "invite_share_text": "הצטרפו למשק הבית שלנו ב-ShopSync: {0}",
   "invite_link_label": "קישור ההזמנה",
   "action_create_invite": "יצירת הזמנה",
   "action_copy_link": "העתקת הקישור",
@@ -125,5 +125,10 @@
   "action_restore": "שחזור",
   "archived_header": "בארכיון",
   "action_move_up_named": "הזזת {0} למעלה",
-  "action_move_down_named": "הזזת {0} למטה"
+  "action_move_down_named": "הזזת {0} למטה",
+  "error_code_needs_link": "ההזמנה הזו עובדת רק מהקישור או מקוד ה-QR שלה. אפשר לפתוח את הקישור, או לבקש שיציגו קוד להקלדה.",
+  "invite_body_typed": "אפשר גם להקליד את הקוד הזה ב-ShopSync. הוא תקף 24 שעות.",
+  "action_show_typed_code": "להציג קוד להקלדה במקום",
+  "household_locked": "ממתינים למפתח של משק הבית ממכשיר של חבר אחר. הרשימות יופיעו כשיגיע.",
+  "lists_unreadable": "חלק מהפריטים עדיין מסתנכרנים ממכשיר אחר."
 }

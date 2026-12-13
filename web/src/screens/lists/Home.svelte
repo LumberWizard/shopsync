@@ -5,10 +5,12 @@
 
   interface Props {
     householdName: string;
+    /** This browser hasn't received the household's current key yet. */
+    locked: boolean;
     lists: Lists;
   }
 
-  const { householdName, lists }: Props = $props();
+  const { householdName, locked, lists }: Props = $props();
 
   const tiles = $derived(lists.view.tiles());
   const allCount = $derived(lists.view.allNeeded().length);
@@ -28,6 +30,12 @@
       {t('stores_title')}
     </a>
   </div>
+
+  {#if locked}
+    <p class="notice" role="status">{t('household_locked')}</p>
+  {:else if lists.unreadable > 0}
+    <p class="hint" role="status">{t('lists_unreadable')}</p>
+  {/if}
 
   {#if !lists.loaded}
     <p class="hint" aria-busy="true">{t('loading')}</p>

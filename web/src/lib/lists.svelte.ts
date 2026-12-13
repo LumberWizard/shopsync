@@ -13,9 +13,12 @@ import {
 import { Collections, HouseholdCollections, WebLists, type WebChange } from './domain';
 import { toFirestore } from './fieldOps';
 import { firebase } from './firebase';
+import { keyring } from './keyring';
+import { DocCipher } from './sealing';
 
 // The household's stores and items, mirroring the Android app's FirestoreListRepository. The shared facade
 // (WebLists) parses snapshots and builds every write, so the list rules and document shapes match on both apps.
+// Text fields are sealed on the way out and opened on the way in (lib/sealing.ts).
 
 type Fields = Record<string, unknown>;
 
@@ -46,9 +49,12 @@ const toSnapshot = (snapshot: QuerySnapshot): Snapshot => ({
 export class Lists {
   view = $state.raw(new WebLists());
   loaded = $state(false);
+  /** Documents this browser can't open yet: sealed with a key version it hasn't received. */
+  unreadable = $state(0);
   #stores: Snapshot | null = null;
   #items: Snapshot | null = null;
   #db: Firestore | null = null;
+  #rebuilds = 0;
 
   constructor(
     readonly householdId: string,
@@ -83,30 +89,65 @@ export class Lists {
       );
     };
 
+    const stopKeys = keyring.onChange(this.householdId, () => void this.#rebuild());
     void firebase().then(({ db }) => {
       if (stopped) return;
       this.#db = db;
       follow(db, HouseholdCollections.STORES, (snapshot) => {
         this.#stores = snapshot;
-        this.#rebuild();
+        void this.#rebuild();
       });
       follow(db, HouseholdCollections.ITEMS, (snapshot) => {
         this.#items = snapshot;
-        this.#rebuild();
+        void this.#rebuild();
       });
     });
     return () => {
       stopped = true;
+      stopKeys();
       for (const stop of Object.values(stops)) stop?.();
     };
   }
 
-  #rebuild(): void {
+  async #cipher(): Promise<DocCipher> {
+    return new DocCipher(this.householdId, await keyring.householdKeys(this.householdId));
+  }
+
+  /** Opens both snapshots and replaces [view]; a later rebuild that finishes first wins. */
+  async #rebuild(): Promise<void> {
+    const ticket = ++this.#rebuilds;
+    const cipher = await this.#cipher();
+    const [stores, items] = await Promise.all([
+      this.#open(cipher, HouseholdCollections.STORES, this.#stores),
+      this.#open(cipher, HouseholdCollections.ITEMS, this.#items),
+    ]);
+    if (ticket !== this.#rebuilds) return;
     const next = new WebLists();
-    if (this.#stores) next.setStores(this.#stores.ids, this.#stores.data);
-    if (this.#items) next.setItems(this.#items.ids, this.#items.data);
+    if (stores) next.setStores(stores.ids, stores.data);
+    if (items) next.setItems(items.ids, items.data);
     this.view = next;
+    this.unreadable = (stores?.skipped ?? 0) + (items?.skipped ?? 0);
     this.loaded = this.#stores != null && this.#items != null;
+  }
+
+  async #open(
+    cipher: DocCipher,
+    name: string,
+    snapshot: Snapshot | null,
+  ): Promise<(Snapshot & { skipped: number }) | null> {
+    if (snapshot == null) return null;
+    const opened = await Promise.all(
+      snapshot.ids.map((id, index) => cipher.openFields(name, id, snapshot.data[index] as Fields)),
+    );
+    const readable = snapshot.ids.flatMap((id, index) => {
+      const data = opened[index];
+      return data == null ? [] : [{ id, data }];
+    });
+    return {
+      ids: readable.map((entry) => entry.id),
+      data: readable.map((entry) => entry.data),
+      skipped: snapshot.ids.length - readable.length,
+    };
   }
 
   #collection(db: Firestore, name: string): CollectionReference {
@@ -114,22 +155,27 @@ export class Lists {
   }
 
   /**
-   * Writes one batch without waiting for the server: Firestore shows it at once and sends it when it can. Only
-   * writes the rules refuse fail, which the shared facade shouldn't produce.
+   * Seals and writes one batch without waiting for the server: Firestore shows it at once and sends it when it can.
+   * Only writes the rules refuse fail, which the shared facade shouldn't produce.
    */
-  #write(build: (batch: WriteBatch, db: Firestore) => void): void {
+  #write(build: (batch: WriteBatch, db: Firestore, seal: Sealer) => Promise<void>): void {
     const db = this.#db;
     if (db == null) return;
-    const batch = writeBatch(db);
-    build(batch, db);
-    batch.commit().catch((error: unknown) => {
+    void (async () => {
+      const cipher = await this.#cipher();
+      const batch = writeBatch(db);
+      await build(batch, db, async (name, id, fields) =>
+        toFirestore(await cipher.sealFields(name, id, fields)),
+      );
+      await batch.commit();
+    })().catch((error: unknown) => {
       console.warn('List write refused', error);
     });
   }
 
   #update(collectionName: string, id: string, fields: Fields): void {
-    this.#write((batch, db) => {
-      batch.update(doc(this.#collection(db, collectionName), id), toFirestore(fields));
+    this.#write(async (batch, db, seal) => {
+      batch.update(doc(this.#collection(db, collectionName), id), await seal(collectionName, id, fields));
     });
   }
 
@@ -153,12 +199,14 @@ export class Lists {
 
   /** Several adds in one batch, as the import preview makes them. */
   addItems(writes: { itemId: string | null | undefined; fields: unknown }[]): void {
-    this.#write((batch, db) => {
+    this.#write(async (batch, db, seal) => {
       const items = this.#collection(db, HouseholdCollections.ITEMS);
       for (const write of writes) {
-        const fields = toFirestore(write.fields as Fields);
-        if (write.itemId == null) batch.set(doc(items), fields);
-        else batch.update(doc(items, write.itemId), fields);
+        // A new item's id is chosen first: its sealed text is bound to it.
+        const ref = write.itemId == null ? doc(items) : doc(items, write.itemId);
+        const fields = await seal(HouseholdCollections.ITEMS, ref.id, write.fields as Fields);
+        if (write.itemId == null) batch.set(ref, fields);
+        else batch.update(ref, fields);
       }
     });
   }
@@ -170,10 +218,10 @@ export class Lists {
     const change = this.view.checkOff(itemId, storeId, now);
     if (change == null) return null;
     const storeUsed = storeId == null ? null : (this.view.storeUsed(now) as Fields);
-    this.#write((batch, db) => {
+    this.#write(async (batch, db, seal) => {
       batch.update(
         doc(this.#collection(db, HouseholdCollections.ITEMS), itemId),
-        toFirestore(fields(change)),
+        await seal(HouseholdCollections.ITEMS, itemId, fields(change)),
       );
       if (storeId != null && storeUsed != null) {
         batch.update(doc(this.#collection(db, HouseholdCollections.STORES), storeId), storeUsed);
@@ -212,6 +260,7 @@ export class Lists {
   deleteItem(itemId: string): void {
     this.#write((batch, db) => {
       batch.delete(doc(this.#collection(db, HouseholdCollections.ITEMS), itemId));
+      return Promise.resolve();
     });
   }
 
@@ -224,8 +273,9 @@ export class Lists {
       Date.now(),
       null,
     ) as Fields;
-    this.#write((batch, db) => {
-      batch.set(doc(this.#collection(db, HouseholdCollections.STORES)), fieldsToWrite);
+    this.#write(async (batch, db, seal) => {
+      const ref = doc(this.#collection(db, HouseholdCollections.STORES));
+      batch.set(ref, await seal(HouseholdCollections.STORES, ref.id, fieldsToWrite));
     });
   }
 
@@ -233,13 +283,15 @@ export class Lists {
   addStarters(names: Record<string, string>): void {
     const now = Date.now();
     const first = this.view.nextSortOrder();
-    this.#write((batch, db) => {
-      this.view.missingStarters().forEach((key, index) => {
+    const missing = this.view.missingStarters();
+    this.#write(async (batch, db, seal) => {
+      for (const [index, key] of missing.entries()) {
         const name = names[key];
-        if (name === undefined) return;
+        if (name === undefined) continue;
         const fieldsToWrite = this.view.newStore(name, 'CATEGORY', [], first + index, now, key) as Fields;
-        batch.set(doc(this.#collection(db, HouseholdCollections.STORES)), fieldsToWrite);
-      });
+        const ref = doc(this.#collection(db, HouseholdCollections.STORES));
+        batch.set(ref, await seal(HouseholdCollections.STORES, ref.id, fieldsToWrite));
+      }
     });
   }
 
@@ -268,8 +320,12 @@ export class Lists {
           this.view.sortOrder(index) as Fields,
         );
       });
+      return Promise.resolve();
     });
   }
 }
 
 const fields = (change: WebChange): Fields => change.update as Fields;
+
+/** Seals a document's text fields and turns field operations into Firestore's. */
+type Sealer = (collectionName: string, docId: string, fields: Fields) => Promise<Fields>;

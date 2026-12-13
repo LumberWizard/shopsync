@@ -6,12 +6,14 @@ import {
   HouseholdFields as KtHouseholdFields,
   InviteFields as KtInviteFields,
   Invites as KtInvites,
+  KeyFields as KtKeyFields,
   Limits as KtLimits,
   ListLimits as KtListLimits,
+  Sealing as KtSealing,
   UserFields as KtUserFields,
 } from 'shopsync-domain';
 
-export { nameKey, parseHousehold, parseInvite, parseUser, WebLists } from 'shopsync-domain';
+export { parseHousehold, parseInvite, parseUser, WebLists } from 'shopsync-domain';
 export type {
   WebChange,
   WebHousehold,
@@ -19,6 +21,7 @@ export type {
   WebInvite,
   WebItem,
   WebItemWrite,
+  WebLinkKey,
   WebMember,
   WebRow,
   WebStore,
@@ -34,3 +37,5 @@ export const Limits = KtLimits.getInstance();
 export const Invites = KtInvites.getInstance();
 export const HouseholdCollections = KtHouseholdCollections.getInstance();
 export const ListLimits = KtListLimits.getInstance();
+export const KeyFields = KtKeyFields.getInstance();
+export const Sealing = KtSealing.getInstance();

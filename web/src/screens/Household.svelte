@@ -6,6 +6,7 @@
   import {
     createInvite,
     leaveHousehold,
+    makeTypable,
     regenerateRecoveryCode,
     removeMember,
     type Invite,
@@ -30,7 +31,12 @@
   let busy = $state(false);
   let error = $state<MessageKey | null>(null);
 
-  const inviteLink = $derived(invite ? joinLinkFor(invite.code, location.host) : null);
+  // The link carries the household key in its fragment, which browsers never send to a server.
+  const inviteLink = $derived(
+    invite
+      ? joinLinkFor(invite.code, location.host, { version: invite.linkVersion, key: invite.linkKey })
+      : null,
+  );
   const canShare = typeof navigator.share === 'function';
 
   $effect(() => {
@@ -80,9 +86,15 @@
     }
   }
 
-  async function share(link: string, code: string): Promise<void> {
+  function showTypedCode(current: Invite): void {
+    void run(async () => {
+      invite = await makeTypable(current);
+    });
+  }
+
+  async function share(link: string): Promise<void> {
     try {
-      await navigator.share({ text: t('invite_share_text', link, Invites.format(code)) });
+      await navigator.share({ text: t('invite_share_text', link) });
     } catch {
       // Dismissed, or sharing isn't allowed here; nothing to undo.
     }
@@ -93,10 +105,10 @@
     void run(async () => {
       switch (action.kind) {
         case 'remove':
-          await removeMember(household.id, action.member.uid, household.recoveryCode);
+          await removeMember(household.id, action.member.uid);
           break;
         case 'regenerate':
-          await regenerateRecoveryCode(household.id, household.recoveryCode);
+          await regenerateRecoveryCode(household);
           break;
         case 'leave':
           await leaveHousehold(household.id);
@@ -144,7 +156,10 @@
       {#if inviteQr}
         <img class="qr" src={inviteQr} alt={t('invite_qr_description')} width="240" height="240" />
       {/if}
-      <p class="code" data-testid="invite-code">{Invites.format(invite.code)}</p>
+      {#if invite.typable}
+        <p>{t('invite_body_typed')}</p>
+        <p class="code" data-testid="invite-code">{Invites.format(invite.code)}</p>
+      {/if}
       <label>
         {t('invite_link_label')}
         <input class="link-field" readonly value={inviteLink} />
@@ -152,7 +167,7 @@
       <div class="row">
         <button type="button" onclick={() => copyLink(inviteLink)}>{t('action_copy_link')}</button>
         {#if canShare}
-          <button type="button" onclick={() => share(inviteLink, invite?.code ?? '')}>
+          <button type="button" onclick={() => share(inviteLink)}>
             {t('action_share')}
           </button>
         {/if}
@@ -160,6 +175,21 @@
           <span class="hint" role="status">{t('link_copied')}</span>
         {/if}
       </div>
+      {#if !invite.typable}
+        {@const current = invite}
+        <div class="row">
+          <button
+            type="button"
+            class="link"
+            disabled={busy}
+            onclick={() => {
+              showTypedCode(current);
+            }}
+          >
+            {busy ? t('working') : t('action_show_typed_code')}
+          </button>
+        </div>
+      {/if}
     {:else}
       <div class="row">
         <button type="button" class="primary" disabled={busy} onclick={newInvite}>

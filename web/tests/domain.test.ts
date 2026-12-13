@@ -57,8 +57,7 @@ describe('document parsing', () => {
   });
 
   it('reads a user who has not set up a household yet', () => {
-    const user = parseUser({ displayName: 'Dana' });
-    expect(user.displayName).toBe('Dana');
-    expect(user.householdId ?? null).toBeNull();
+    expect(parseUser({}).householdId ?? null).toBeNull();
+    expect(parseUser({ householdId: 'h1' }).householdId).toBe('h1');
   });
 });

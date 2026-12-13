@@ -1,26 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
-import { createHousehold, joinWithInvite, person } from './people';
+import { expect, test } from '@playwright/test';
+import { addStarters, createHousehold, goHome, joinWithInvite, person, rows, tile } from './people';
 
 // Lists against the emulators: stores, adding, checking off and pasting, seen live from a second browser.
-
-async function goHome(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Lists' }).click();
-}
-
-async function addStarters(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Stores', exact: true }).click();
-  await page.getByRole('button', { name: 'Add them' }).click();
-  await expect(page.locator('ul.stores li')).toHaveCount(5);
-  await goHome(page);
-}
-
-function tile(page: Page, name: string): ReturnType<Page['locator']> {
-  return page.locator('a.tile', { hasText: name });
-}
-
-function rows(page: Page): ReturnType<Page['locator']> {
-  return page.locator('ul.rows li .name');
-}
 
 test('two people share a store list live, with check-off and undo', async ({ browser }) => {
   const ada = await person(browser);

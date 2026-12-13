@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { Limits } from '../lib/domain';
   import { errorMessage } from '../lib/errors';
+  import type { WebLinkKey } from '../lib/domain';
   import { createHousehold, joinHousehold, type JoinResult } from '../lib/household';
   import type { MessageKey } from '../lib/i18n';
   import { t } from '../lib/locale.svelte';
@@ -11,9 +12,11 @@
     removed: boolean;
     /** From an invite link the page was opened with: go straight to joining once the name is in. */
     initialCode: string | null;
+    /** The household key from that link, for its code. */
+    fromLink: { code: string; key: WebLinkKey } | null;
   }
 
-  const { displayName, removed, initialCode }: Props = $props();
+  const { displayName, removed, initialCode, fromLink }: Props = $props();
 
   type Step = 'name' | 'choose' | 'create' | 'join';
 
@@ -37,6 +40,7 @@
     notFound: 'error_code_not_found',
     expired: 'error_code_expired',
     refused: 'error_join_refused',
+    needsLink: 'error_code_needs_link',
   };
 
   function go(next: Step): void {
@@ -78,7 +82,7 @@
   function join(event: SubmitEvent): void {
     event.preventDefault();
     void run(async () => {
-      const result = await joinHousehold(trimmedName, code);
+      const result = await joinHousehold(trimmedName, code, fromLink);
       return result === 'joined' ? null : joinErrors[result];
     });
   }

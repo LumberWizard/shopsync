@@ -54,6 +54,10 @@
     </a>
   </div>
 
+  {#if lists.unreadable > 0}
+    <p class="hint" role="status">{t('lists_unreadable')}</p>
+  {/if}
+
   {#if !lists.loaded}
     <p class="hint" aria-busy="true">{t('loading')}</p>
   {:else if missing}

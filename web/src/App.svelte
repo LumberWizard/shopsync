@@ -1,7 +1,7 @@
 <script lang="ts">
   import LanguagePicker from './components/LanguagePicker.svelte';
   import { direction } from './lib/i18n';
-  import { joinCodeFromUrl } from './lib/joinLink';
+  import { joinCodeFromUrl, joinKeyFromUrl } from './lib/joinLink';
   import { Lists } from './lib/lists.svelte';
   import { i18n, t } from './lib/locale.svelte';
   import { follow, go, href, router } from './lib/router.svelte';
@@ -24,7 +24,9 @@
   );
 
   // An invite link opened this page: hand the code to onboarding, or explain why it's ignored.
+  // The link's fragment carries the household key; it's read once and taken off the address at once.
   const linkCode = joinCodeFromUrl(new URL(location.href));
+  const linkKey = joinKeyFromUrl(new URL(location.href));
   if (linkCode != null) go({ name: 'home' }, true);
   let pendingCode = $state<string | null>(linkCode);
   let onboardingCode = $state<string | null>(null);
@@ -116,7 +118,12 @@
 {#if session.kind === 'unavailable'}
   <Unavailable onRetry={() => (attempt += 1)} />
 {:else if session.kind === 'noHousehold' && pendingCode == null}
-  <Onboarding displayName={session.displayName} removed={session.removed} initialCode={onboardingCode} />
+  <Onboarding
+    displayName={session.displayName}
+    removed={session.removed}
+    initialCode={onboardingCode}
+    fromLink={linkCode != null && linkKey != null ? { code: linkCode, key: linkKey } : null}
+  />
 {:else if session.kind === 'inHousehold' && lists}
   {@const route = router.route}
   {#if route.name === 'household'}
@@ -138,7 +145,7 @@
   {:else if route.name === 'item'}
     {#key route.id}<ItemDetail {lists} itemId={route.id} />{/key}
   {:else}
-    <Home householdName={session.household.name} {lists} />
+    <Home householdName={session.household.name} locked={session.locked} {lists} />
   {/if}
 {:else}
   <main aria-busy="true">

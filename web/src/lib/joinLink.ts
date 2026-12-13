@@ -1,4 +1,4 @@
-import { Invites } from './domain';
+import { Invites, type WebLinkKey } from './domain';
 
 const JOIN_PATH = /^\/join\/?$/i;
 const MAX_CODE_TEXT = 40;
@@ -14,7 +14,16 @@ export function joinCodeFromUrl(url: URL): string | null {
   return Invites.parseLink(raw) ?? raw.slice(0, MAX_CODE_TEXT);
 }
 
-/** The link to share for an invite or recovery code, on the site this page was served from. */
-export function joinLinkFor(code: string, host: string): string {
-  return Invites.buildLink(code, host);
+/** The household key in a join link's fragment (`#k=…`), which never reaches the server. */
+export function joinKeyFromUrl(url: URL): WebLinkKey | null {
+  return JOIN_PATH.test(url.pathname) ? (Invites.parseLinkKey(url.hash) ?? null) : null;
+}
+
+/** The link to share for an invite, on the site this page was served from, carrying the household key. */
+export function joinLinkFor(
+  code: string,
+  host: string,
+  key: { version: number; key: string } | null = null,
+): string {
+  return Invites.buildLink(code, host, key?.version ?? 0, key?.key ?? null);
 }

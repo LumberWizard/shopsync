@@ -40,7 +40,7 @@
   "invite_title": "Invite someone",
   "invite_body": "Let them scan this code with their phone’s camera or in ShopSync, or send them the link. It works for 24 hours.",
   "invite_qr_description": "Invite QR code",
-  "invite_share_text": "Join our household in ShopSync: {0}\nOr enter the code {1}",
+  "invite_share_text": "Join our household in ShopSync: {0}",
   "invite_link_label": "Invite link",
   "action_create_invite": "Create invite",
   "action_copy_link": "Copy link",
@@ -125,5 +125,10 @@
   "action_restore": "Restore",
   "archived_header": "Archived",
   "action_move_up_named": "Move {0} up",
-  "action_move_down_named": "Move {0} down"
+  "action_move_down_named": "Move {0} down",
+  "error_code_needs_link": "This invite works only from its link or QR code. Open the link, or ask them to show a code to type.",
+  "invite_body_typed": "They can also type this code in ShopSync. It works for 24 hours.",
+  "action_show_typed_code": "Show a code to type instead",
+  "household_locked": "Waiting for the household key from another member’s device. Lists appear once it arrives.",
+  "lists_unreadable": "Some items are still syncing from another device."
 }
